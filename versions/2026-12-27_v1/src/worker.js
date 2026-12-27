@@ -179,14 +179,14 @@ export default {
       const saving = (origNum && seatNum && origNum>seatNum) ? "월 A$"+(origNum-seatNum).toFixed(2)+" · 연 A$"+((origNum-seatNum)*12).toFixed(2)+" 절약" : "원래 요금보다 저렴하게 이용";
       const logo = d.domain ? `<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(s.name)} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(s.name.charAt(0))}</span></span>` : "";
       const seatBadge = remaining>0 ? `<span class="seatBadge">${instant?"즉시 접근 · ":""}남은 자리 ${remaining}개</span>` : `<span class="seatBadge wait">대기 신청</span>`;
-      const heart = '<button class="heart" aria-label="찜하기" onclick="event.stopPropagation();this.classList.toggle(\'on\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.5 12.6L12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4z"/></svg></button>';
-      return `<article class="card svc" data-cat="${esc(s.category)}" data-name="${esc(s.name.toLowerCase())}" onclick="toggleDetail(this)">
+      const heart = '<button type="button" class="heart" data-action="heart" aria-label="찜하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.5 12.6L12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4z"/></svg></button>';
+      return `<article class="card svc" data-cat="${esc(s.category)}" data-name="${esc(s.name.toLowerCase())}" data-action="detail">
         <div class="svcTop">${logo}${heart}</div>
         <h3>${esc(s.name)}</h3>
         <div class="cat">${catIcon(s.category)} ${esc(s.category)} · 미리보기</div>
         <div class="price">${esc(s.seat_price)}<span> /월</span>${s.discount_rate?`<span class="off">${esc(s.discount_rate)}</span>`:''}</div>
         <div class="hostMeta"><span class="hostName">${esc(hostName)}</span>${isDemo?'<span class="demoTag">테스트 데이터</span>':''}${seatBadge}</div>
-        <button class="detailBtn" onclick="event.stopPropagation();toggleDetail(this.closest('.svc'))">${remaining>0?`잔여 ${remaining}자리 · 자세히 보기`:'자세히 보기'} <span aria-hidden="true">→</span></button>
+        <button type="button" class="detailBtn" data-action="detailBtn">${remaining>0?`잔여 ${remaining}자리 · 자세히 보기`:'자세히 보기'} <span aria-hidden="true">→</span></button>
         <div class="detail" hidden>
           <div class="sec"><h4>주최자 정보</h4>
             <p><b>${esc(hostName)}</b> <span class="verify">인증 주최자</span>${isDemo?' <span class="demoTag">테스트 데이터</span>':''}</p>
@@ -206,8 +206,8 @@ export default {
             <p>· 비밀번호 공유 금지, 공식 초대·라이선스 전달만 허용</p>
             <p>· 자리가 작동하지 않으면 24시간 내 신고 시 환불 검토</p></div>
           ${d.official ? `<div class="row" style="margin-top:14px">
-            <button class="btn" onclick="event.stopPropagation();openCheckout('${esc(s.id)}','${esc(s.name)}','${esc(s.seat_price)}','${esc(hostName)}',${remaining})">참여하기</button>
-            <a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${logo} 공식 사이트 열기</a>
+            <button type="button" class="btn" data-action="checkout" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-price="${esc(s.seat_price)}" data-host="${esc(hostName)}" data-remain="${remaining}">참여하기</button>
+            <a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer">${logo} 공식 사이트 열기</a>
           </div><p class="muted" style="font-size:12px">참여·결제는 ShareMate 안에서 진행됩니다 · 테스트 결제에서는 실제 카드 청구가 없습니다.</p>` : ""}
         </div></article>`;
     }).join("");
@@ -316,24 +316,24 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
 @media(max-width:760px){.wizard{grid-template-columns:1fr}.wizSteps{padding:18px}.heroArt{display:none}.hero{padding:36px 24px}.hero h1{font-size:32px}}
 </style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음 / 표시 가격은 예시이며 카드 청구는 이뤄지지 않습니다</div>
-<header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button id="themeBtn" onclick="toggleTheme()">라이트 모드</button></div>
+<header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button type="button" id="themeBtn" data-action="theme">라이트 모드</button></div>
 <nav id="tabs">
-<button class="on" data-tab="home">홈·상품</button><button data-tab="check">테스트 체크리스트</button>
-<button data-tab="dash">내 대시보드</button><button data-tab="noti">알림함</button><button data-tab="admin">관리자</button>
+<button class="on" data-tab="home">홈·상품</button><button type="button" data-tab="check">테스트 체크리스트</button>
+<button type="button" data-tab="dash">내 대시보드</button><button type="button" data-tab="noti">알림함</button><button type="button" data-tab="admin">관리자</button>
 </nav></header>
 <main>
 <section id="tab-home">
   <div class="card"><h2 style="margin-top:0">테스트 참여자 시작</h2>
     <div class="row"><input id="tname" placeholder="이름"><input id="temail" type="email" placeholder="이메일"></div>
-    <button class="btn" onclick="startTest()">테스트 시작하기</button>
+    <button type="button" class="btn" data-action="startTest">테스트 시작하기</button>
     <p class="muted" id="tmsg"></p></div>
 
   <div class="hero"><div class="heroText"><h1>함께 쓰는 구독,<br>가볍게 시작하세요.</h1>
     <p>관심 있는 서비스를 찾고 월 구독료를 비교해 보세요. 주최자가 먼저 구매한 구독의 빈자리를 나누고, 참여자는 수수료 포함 가격으로 공식 초대를 받습니다.</p>
-    <div class="searchBar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="어떤 구독을 찾으세요?" oninput="filterSvc()"><button aria-label="검색" onclick="document.getElementById('services').scrollIntoView({behavior:'smooth'})">→</button></div>
+    <div class="searchBar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="어떤 구독을 찾으세요?" ><button type="button" aria-label="검색" data-action="scroll" data-target="services">→</button></div>
     <div class="row" style="max-width:460px;margin-top:18px">
-      <button class="btn" onclick="document.getElementById('services').scrollIntoView({behavior:'smooth'})">자리 참여하기</button>
-      <button class="btn sub" onclick="document.getElementById('host').scrollIntoView({behavior:'smooth'})">내 구독 나누기</button>
+      <button type="button" class="btn" data-action="scroll" data-target="services">자리 참여하기</button>
+      <button type="button" class="btn sub" data-action="scroll" data-target="host">내 구독 나누기</button>
     </div></div>
     <div class="heroArt" aria-hidden="true"><div class="disc"></div><div class="discHole"></div><span class="floatIcon fi1">▶</span><span class="floatIcon fi2">♪</span><span class="floatIcon fi3">✦</span></div>
   </div>
@@ -373,9 +373,9 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
         <h3 style="margin-top:0" id="wpriceTitle">가격</h3>
         <p class="muted" id="wpriceSub"></p>
         <p><b>몇 자리를 나누시겠어요?</b></p>
-        <div class="slotRow"><button class="slotBtn" onclick="wSlots(-1)">−</button><div class="slotNum" id="wslotNum">2</div><button class="slotBtn" onclick="wSlots(1)">+</button></div>
-        <div class="row"><div><label>요금제 총액 (A$/월)</label><input id="wtotal" type="number" step="0.01" oninput="wCalc()"></div>
-        <div><label>신청자 1명 가격 (A$/월, 수수료 포함)</label><input id="wseatPrice" type="number" step="0.01" oninput="wCalc()"></div></div>
+        <div class="slotRow"><button type="button" class="slotBtn" data-action="wSlots" data-d="-1">−</button><div class="slotNum" id="wslotNum">2</div><button type="button" class="slotBtn" data-action="wSlots" data-d="1">+</button></div>
+        <div class="row"><div><label>요금제 총액 (A$/월)</label><input id="wtotal" type="number" step="0.01"></div>
+        <div><label>신청자 1명 가격 (A$/월, 수수료 포함)</label><input id="wseatPrice" type="number" step="0.01"></div></div>
         <div class="calcBox"><div style="font-size:12px;letter-spacing:.08em" class="muted">월 금액</div>
           <div class="r"><span>신청자 1명이 나에게 지불</span><b id="wEach"></b></div>
           <div class="r"><span>내가 받는 총액</span><b id="wReceive" style="color:var(--accent)"></b></div>
@@ -390,8 +390,8 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
         <p id="wmsg"></p>
       </div>
       <div class="row" style="margin-top:20px">
-        <button class="btn sub" id="wBack" onclick="wGo(-1)" style="flex:none">이전</button>
-        <button class="btn" id="wNext" onclick="wGo(1)" style="flex:none;background:#12b981">계속하기</button>
+        <button type="button" class="btn sub" id="wBack" data-action="wGo" data-d="-1" style="flex:none">이전</button>
+        <button type="button" class="btn" id="wNext" data-action="wGo" data-d="1" style="flex:none;background:#12b981">계속하기</button>
       </div>
     </div>
   </div>
@@ -404,8 +404,8 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
       <li>24시간 내 문제 신고 시 환불 검토</li><li>주최자는 수수료 없이 매월 정산, 해지는 당월분만 부담</li>
     </ol>
     <h3>절약 계산기</h3>
-    <div class="row"><div><label>혼자 낼 때 (A$/월)</label><input id="calone" type="number" value="28.99" oninput="calcSave()"></div>
-    <div><label>자리 가격 (A$/월)</label><input id="cseat" type="number" value="9.93" oninput="calcSave()"></div></div>
+    <div class="row"><div><label>혼자 낼 때 (A$/월)</label><input id="calone" type="number" value="28.99"></div>
+    <div><label>자리 가격 (A$/월)</label><input id="cseat" type="number" value="9.93"></div></div>
     <p id="csave"></p>
   </details>
 
@@ -421,11 +421,11 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     <tr><td>Secure Personal</td><td>A$9</td><td>보안 기본</td></tr></table>
     <h3>AI 무료 체험</h3><p class="muted">샘플 3회 무료 체험 (테스트 화면)</p>
     <textarea id="aiq" placeholder="번역·요약할 문장을 입력하세요"></textarea>
-    <button class="btn ghost" onclick="document.getElementById('aia').textContent='테스트 응답입니다. 실제 AI 연결은 런칭 단계에서 붙입니다.'">체험하기</button>
+    <button type="button" class="btn ghost" data-action="aiTrial">체험하기</button>
     <p id="aia"></p>
     <h3>맞춤 추천</h3>
     <select id="rec"><option value="AI Plus">AI를 가장 많이 써요</option><option value="Work Essentials">업무 도구가 필요해요</option><option value="Secure Personal">보안이 중요해요</option></select>
-    <button class="btn ghost" onclick="document.getElementById('recr').textContent='추천: ShareMate '+document.getElementById('rec').value">추천 받기</button>
+    <button type="button" class="btn ghost" data-action="recommend">추천 받기</button>
     <p id="recr"></p>
   </details>
 
@@ -433,7 +433,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     <p>비밀번호 공유는 금지합니다. 공식 초대·라이선스 전달만 허용하며, 자리가 작동하지 않으면 신고·환불 절차를 거칩니다.</p>
     <h3>파일럿 신청</h3>
     <div class="row"><input id="pname" placeholder="이름"><input id="pemail" type="email" placeholder="이메일"></div>
-    <button class="btn" onclick="alert('파일럿 신청이 테스트로 접수됐습니다.')">파일럿 신청하기</button>
+    <button type="button" class="btn" data-action="pilot">파일럿 신청하기</button>
     <h3>FAQ</h3>
     <p><b>주최자 수수료가 있나요?</b> 없습니다. 참여자 가격에 플랫폼 수수료가 포함됩니다.</p>
     <p><b>해지하면?</b> 약정이 없어 당월분만 부담합니다.</p>
@@ -444,7 +444,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     <p>0–30일 상품 분류·약관 확인 → 31–60일 프로토타입·Stripe 테스트 → 61–90일 50–100명 비공개 파일럿.</p>
   </details>
 
-  <p style="margin-top:20px"><button class="btn ghost" onclick="const f=prompt('의견을 남겨주세요');if(f)alert('의견 감사합니다 (테스트)');">의견 보내기</button></p>
+  <p style="margin-top:20px"><button type="button" class="btn ghost" data-action="feedback">의견 보내기</button></p>
 </section>
 
 <section id="tab-check" hidden><div class="card"><h2 style="margin-top:0">테스트 체크리스트</h2>
@@ -457,7 +457,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
 </main>
 <div id="checkoutModal" class="modalBg" hidden><div class="modal">
   <div style="display:flex;justify-content:space-between;align-items:start"><h2 style="margin:0" id="coTitle">참여하기</h2>
-  <button class="btn sub" onclick="closeCheckout()" style="flex:none">닫기</button></div>
+  <button type="button" class="btn sub" data-action="closeCheckout" style="flex:none">닫기</button></div>
   <p class="muted">외부 플랫폼으로 넘어가지 않고 ShareMate 안에서 결제가 이뤄집니다.</p>
   <div class="calcBox">
     <div class="r"><span>서비스</span><b id="coSvc"></b></div>
@@ -466,24 +466,24 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     <div class="r"><span>월 금액 (수수료 포함 · 약정 없음)</span><b id="coAmt"></b></div>
     <div class="save">혜택: 원래 요금보다 저렴 · 본인 계정 사용 · 비밀번호 공유 없음 · 해지 시 당월분만 부담</div>
   </div>
-  <label>이름</label><input id="coName" placeholder="이름" oninput="coValidate()">
-  <label>이메일</label><input id="coEmail" type="email" placeholder="you@example.com" oninput="coValidate()">
-  <label><input type="checkbox" id="coTerms" style="width:auto" onchange="coValidate()"> 제약사항 확인: 주소 조건·초대 방식·24시간 신고 환불·비밀번호 공유 금지를 확인했습니다</label>
+  <label>이름</label><input id="coName" placeholder="이름">
+  <label>이메일</label><input id="coEmail" type="email" placeholder="you@example.com">
+  <label><input type="checkbox" id="coTerms" style="width:auto" > 제약사항 확인: 주소 조건·초대 방식·24시간 신고 환불·비밀번호 공유 금지를 확인했습니다</label>
   <p class="muted" style="font-size:13px">테스트 결제 · 실제 카드 청구 없음 (Stripe 연결 시 실제 결제 페이지로 이동합니다)</p>
-  <button class="btn" id="coPay" disabled style="width:100%;background:#12b981;opacity:.45" onclick="payCheckout()">결제하기</button>
+  <button class="btn" id="coPay" disabled style="width:100%;background:#12b981;opacity:.45" data-action="pay">결제하기</button>
   <div id="coResult" style="margin-top:16px"></div>
 </div></div>
 <footer><div class="fwrap">ShareMate는 런칭 전 테스트 모델입니다. 실제 결제·실제 계정 공유는 이뤄지지 않으며, 표시 가격은 예시입니다. 각 서비스 이름은 설명 목적이며 해당 회사와 제휴 관계가 아닙니다. 비밀번호 공유, 주소 위장, 해외 저가권 우회 구매·재판매는 허용하지 않습니다.</div></footer>
 <script>
 const ICONS=${JSON.stringify(ICONS)};const cats=["전체","스트리밍","음악","영상·음악","AI·업무","업무","보안","학습","게임"];let curCat="전체";
-document.getElementById('filters').innerHTML=cats.map(c=>'<button data-c="'+c+'" class="'+(c==='전체'?'on':'')+'" onclick="setCat(this)">'+(ICONS[c]||'')+c+'</button>').join('');
+document.getElementById('filters').innerHTML=cats.map(c=>'<button type="button" data-action="cat" data-c="'+c+'" class="'+(c==='전체'?'on':'')+'">'+(ICONS[c]||'')+c+'</button>').join('');
 function setCat(b){curCat=b.dataset.c;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));filterSvc();}
 function filterSvc(){const q=(document.getElementById('q').value||'').toLowerCase();
 document.querySelectorAll('.svc').forEach(el=>{const ok=(curCat==='전체'||el.dataset.cat===curCat)&&el.dataset.name.includes(q);el.style.display=ok?'':'none';});}
 function toggleDetail(el){const d=el.querySelector('.detail');d.hidden=!d.hidden;}
-document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{
 document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
-['home','check','dash','noti','admin'].forEach(t=>document.getElementById('tab-'+t).hidden=t!==b.dataset.tab);});
+['home','check','dash','noti','admin'].forEach(t=>document.getElementById('tab-'+t).hidden=t!==b.dataset.tab);}));
 function startTest(){const n=document.getElementById('tname').value.trim(),e=document.getElementById('temail').value.trim();
 if(!n||!e){document.getElementById('tmsg').textContent='이름과 이메일을 입력해주세요.';return;}
 localStorage.setItem('sharemate_test',JSON.stringify({name:n,email:e}));
@@ -503,7 +503,7 @@ calcSave();
 // ---- 주최자 등록 마법사 ----
 const SHAREABLE_JS={netflix:{name:"Netflix",max:2,total:28.99,seat:9.93},youtube:{name:"YouTube Premium",max:5,total:39.99,seat:6.24,same:true},spotify:{name:"Spotify",max:5,total:27.99,seat:7.14,same:true},disney:{name:"Disney+",max:1,total:24.99,seat:7.49},"google-ai":{name:"Google AI Pro",max:5,total:32.99,seat:8.04},ms365:{name:"Microsoft 365 Family",max:5,total:18,seat:4.72},nordpass:{name:"NordPass Family",max:5,total:15,seat:3.85},duolingo:{name:"Duolingo Super",max:5,total:14.58,seat:4.71},quizlet:{name:"Quizlet Family",max:4,total:10.5,seat:4},nintendo:{name:"Nintendo Switch Online",max:7,total:4.58,seat:2.91}};
 let wStep=1,wSvc="netflix",wSlot=2;
-function wRenderSvc(){document.getElementById('wsvcPick').innerHTML=Object.entries(SHAREABLE_JS).map(([id,v])=>'<button class="'+(id===wSvc?'on':'')+'" onclick="wPick(\''+id+'\')">'+v.name+'<br><small class="muted">최대 '+v.max+'자리'+(v.same?' · 같은 거주지':'')+'</small></button>').join('');
+function wRenderSvc(){document.getElementById('wsvcPick').innerHTML=Object.entries(SHAREABLE_JS).map(function(e){var id=e[0],v=e[1];return '<button type="button" data-action="wPick" data-id="'+id+'" class="'+(id===wSvc?'on':'')+'">'+v.name+'<br><small class="muted">최대 '+v.max+'자리'+(v.same?' · 같은 거주지':'')+'</small></button>';}).join('');
 const v=SHAREABLE_JS[wSvc];document.getElementById('wsvcInfo').textContent=v.name+' · 요금제 총액 A$'+v.total.toFixed(2)+'/월 · 최대 '+v.max+'자리까지 공유 가능';
 document.getElementById('wsameWrap').style.display=v.same?'block':'none';
 document.getElementById('wtotal').value=v.total;document.getElementById('wseatPrice').value=v.seat;
@@ -570,6 +570,35 @@ async function payCheckout(){
 try{const saved=JSON.parse(localStorage.getItem('sharemate_test')||'null');
 if(saved){document.getElementById('tname').value=saved.name;document.getElementById('temail').value=saved.email;
 document.getElementById('dashmsg').textContent=saved.name+' ('+saved.email+') · 테스트 참여 중';}}catch(e){}
+
+document.addEventListener('click',function(e){
+  var el=e.target.closest('[data-action]');
+  if(!el)return;
+  var a=el.dataset.action;
+  if(a==='detail'){toggleDetail(el);return;}
+  if(a==='detailBtn'){e.stopPropagation();toggleDetail(el.closest('.svc'));return;}
+  if(a==='heart'){e.stopPropagation();el.classList.toggle('on');return;}
+  if(a==='checkout'){e.stopPropagation();openCheckout(el.dataset.id,el.dataset.name,el.dataset.price,el.dataset.host,parseInt(el.dataset.remain)||0);return;}
+  if(a==='cat'){setCat(el);return;}
+  if(a==='theme'){toggleTheme();return;}
+  if(a==='startTest'){startTest();return;}
+  if(a==='scroll'){var t=document.getElementById(el.dataset.target);if(t)t.scrollIntoView({behavior:'smooth'});return;}
+  if(a==='wSlots'){wSlots(parseInt(el.dataset.d));return;}
+  if(a==='wGo'){wGo(parseInt(el.dataset.d));return;}
+  if(a==='wPick'){wPick(el.dataset.id);return;}
+  if(a==='closeCheckout'){closeCheckout();return;}
+  if(a==='pay'){payCheckout();return;}
+  if(a==='aiTrial'){document.getElementById('aia').textContent='테스트 응답입니다. 실제 AI 연결은 런칭 단계에서 붙입니다.';return;}
+  if(a==='recommend'){document.getElementById('recr').textContent='추천: ShareMate '+document.getElementById('rec').value;return;}
+  if(a==='pilot'){alert('파일럿 신청이 테스트로 접수됐습니다.');return;}
+  if(a==='feedback'){var f=prompt('의견을 남겨주세요');if(f)alert('의견 감사합니다 (테스트)');return;}
+});
+['coName','coEmail'].forEach(function(id){document.getElementById(id).addEventListener('input',coValidate);});
+document.getElementById('coTerms').addEventListener('change',coValidate);
+document.getElementById('q').addEventListener('input',filterSvc);
+['wtotal','wseatPrice'].forEach(function(id){document.getElementById(id).addEventListener('input',wCalc);});
+['calone','cseat'].forEach(function(id){document.getElementById(id).addEventListener('input',calcSave);});
+document.getElementById('checkoutModal').addEventListener('click',function(e){if(e.target===this)closeCheckout();});
 </script></body></html>`;
     return new Response(html, { headers: { "content-type": "text/html;charset=utf-8" } });
   }

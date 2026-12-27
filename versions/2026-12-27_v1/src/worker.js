@@ -14,6 +14,35 @@ const DETAIL = {
 };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+
+const ICONS = {
+  "전체":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  "스트리밍":'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.5v7l6-3.5z"/></svg>',
+  "음악":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  "영상·음악":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>',
+  "AI·업무":'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="M19 15l.9 3.1L23 19l-3.1.9L19 23l-.9-3.1L15 19l3.1-.9z"/></svg>',
+  "업무":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+  "보안":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.5 9.3-8 11-4.5-1.7-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>',
+  "학습":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
+  "게임":'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18.5" cy="13.5" r="1" fill="currentColor"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.6l.9 4.8A2.5 2.5 0 0 0 5.5 17c.6 0 1.2-.3 1.6-.8L8.6 14h6.8l1.5 2.2c.4.5 1 .8 1.6.8a2.5 2.5 0 0 0 2.5-1.6l.9-4.8A4.7 4.7 0 0 0 17.3 5z"/></svg>'
+};
+const catIcon = c => '<span class="catIcon" aria-hidden="true">'+(ICONS[c]||ICONS["전체"])+'</span>';
+
+
+const DEMO_SEATS = {
+  netflix:{host:"민준 K.",remaining:2,total:2,instant:true},
+  youtube:{host:"같은 거주지 가족만",remaining:0,total:5,instant:false},
+  spotify:{host:"같은 주소 가족만",remaining:0,total:5,instant:false},
+  disney:{host:"Sarah M.",remaining:1,total:1,instant:true},
+  "google-ai":{host:"대기 중",remaining:0,total:5,instant:false},
+  ms365:{host:"지현 P.",remaining:3,total:5,instant:true},
+  nordpass:{host:"Alex T.",remaining:4,total:5,instant:true},
+  duolingo:{host:"수아 L.",remaining:3,total:5,instant:true},
+  quizlet:{host:"현우 J.",remaining:2,total:4,instant:true},
+  nintendo:{host:"Emma W.",remaining:5,total:7,instant:true}
+};
+const num = v => { const m=String(v||"").match(/[0-9]+(\.[0-9]+)?/); return m?parseFloat(m[0]):null; };
+
 export default {
   async fetch(request, env) {
     let services = [];
@@ -21,77 +50,124 @@ export default {
       const r = await env.DB.prepare("SELECT id, category, name, seat_price, discount_rate FROM services").all();
       services = r.results || [];
     } catch (e) { services = []; }
+    let seatRows = [];
+    try {
+      const hr = await env.DB.prepare("SELECT service_id, seats_total, seats_remaining, status FROM host_seats WHERE status='open'").all();
+      seatRows = hr.results || [];
+    } catch (e) { seatRows = []; }
     const order = ["netflix","youtube","spotify","disney","google-ai","ms365","nordpass","duolingo","quizlet","nintendo"];
     services.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
     const cards = services.map(s => {
       const d = DETAIL[s.id] || {};
+      const real = seatRows.filter(r=>r.service_id===s.id);
+      const isDemo = real.length===0;
+      const demoSeat = DEMO_SEATS[s.id] || {host:"주최자 모집 중",remaining:0,total:0,instant:false};
+      const remaining = isDemo ? demoSeat.remaining : real.reduce((a,r)=>a+(r.seats_remaining||0),0);
+      const hostName = isDemo ? demoSeat.host : "등록된 주최자 "+real.length+"명";
+      const instant = isDemo ? demoSeat.instant : remaining>0;
+      const origNum = num(d.orig), seatNum = num(s.seat_price);
+      const saving = (origNum && seatNum && origNum>seatNum) ? "월 A$"+(origNum-seatNum).toFixed(2)+" · 연 A$"+((origNum-seatNum)*12).toFixed(2)+" 절약" : "원래 요금보다 저렴하게 이용";
       const logo = d.domain ? `<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(s.name)} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(s.name.charAt(0))}</span></span>` : "";
+      const seatBadge = remaining>0 ? `<span class="seatBadge">${instant?"즉시 접근 · ":""}남은 자리 ${remaining}개</span>` : `<span class="seatBadge wait">대기 신청</span>`;
       return `<article class="card svc" data-cat="${esc(s.category)}" data-name="${esc(s.name.toLowerCase())}" onclick="toggleDetail(this)">
-        <div class="svcHead">${logo}<div><div class="cat">${esc(s.category)}</div><h3>${esc(s.name)}</h3></div></div>
+        <div class="svcHead">${logo}<div><h3>${esc(s.name)}</h3><div class="cat">${catIcon(s.category)} ${esc(s.category)}</div></div></div>
         <div class="price">${esc(s.seat_price)}<span>/월</span></div>
         <div class="off">${esc(s.discount_rate || "할인률 —")}</div>
+        <div class="hostMeta"><span class="hostName">${esc(hostName)}</span>${isDemo?'<span class="demoTag">테스트 데이터</span>':''}${seatBadge}</div>
         <div class="detail" hidden>
-          <p><b>주최자 원래 요금</b> ${esc(d.orig||"-")}</p>
-          <p><b>참여자 자리 가격</b> ${esc(s.seat_price)}/월 · 수수료 포함 · 약정 없음</p>
-          <p><b>할인율</b> ${esc(s.discount_rate||"—")}</p>
-          <p><b>자리 수</b> ${esc(d.seats||"-")}</p>
-          <p><b>초대 방식</b> ${esc(d.invite||"-")}</p>
-          <p><b>주소 조건</b> ${esc(d.addr||"-")}</p>
-          ${d.official ? `<p style="margin-top:12px"><a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${logo} 공식 사이트 열기</a></p>
-          <div class="policy"><b>ShareMate 정책</b>
-          <p>· 주최자는 공식 사이트에서 먼저 구매한 뒤 빈자리를 등록합니다.</p>
-          <p>· 초대 링크를 ShareMate에 미리 저장하면 결제 즉시 자동 전달됩니다.</p>
-          <p>· 비밀번호 공유는 금지하며, 공식 초대·라이선스 전달만 허용합니다.</p>
-          ${["youtube","spotify"].includes(s.id) ? "<p>· 이 서비스는 같은 거주지 조건이 있어 낯선 사람 자리 등록을 차단합니다.</p>" : ""}
-          <p>· 해지는 약정 없이 당월분만 부담하고, 자리가 작동하지 않으면 24시간 내 신고 시 환불을 검토합니다.</p></div>` : ""}
-          <button class="btn" onclick="event.stopPropagation();alert('런칭 전 테스트 모델입니다. 실제 결제는 이뤄지지 않습니다.')">참여하기 (테스트)</button>
+          <div class="sec"><h4>주최자 정보</h4>
+            <p><b>${esc(hostName)}</b> <span class="verify">인증 주최자</span>${isDemo?' <span class="demoTag">테스트 데이터</span>':''}</p>
+            <p>남은 자리 <b>${remaining}개</b> · ${instant?"결제 즉시 초대 링크 자동 전달":"초대 준비 후 전달 / 대기 신청"}</p>
+            <p class="muted">주최자는 공식 사이트에서 먼저 구매한 구독의 빈자리를 등록합니다.</p></div>
+          <div class="sec"><h4>신청자가 지불할 금액</h4>
+            <p class="payAmt">${esc(s.seat_price)}<span>/월</span></p>
+            <p>플랫폼 수수료 포함 · 약정 없음 · 해지 시 당월분만 부담</p></div>
+          <div class="sec"><h4>혜택</h4>
+            <p>주최자 원래 요금 ${esc(d.orig||"-")} 대비 <b>${esc(s.discount_rate||"")}</b></p>
+            <p>${saving}</p>
+            <p>본인 계정으로 사용 · 비밀번호 공유 없음</p></div>
+          <div class="sec"><h4>제약사항</h4>
+            <p>· 초대 방식: ${esc(d.invite||"-")} (${esc(d.seats||"-")})</p>
+            <p>· 주소 조건: ${esc(d.addr||"-")}</p>
+            ${["youtube","spotify"].includes(s.id) ? "<p>· 같은 거주지 조건이 있어 낯선 사람 자리 등록을 차단합니다.</p>" : ""}
+            <p>· 비밀번호 공유 금지, 공식 초대·라이선스 전달만 허용</p>
+            <p>· 자리가 작동하지 않으면 24시간 내 신고 시 환불 검토</p></div>
+          ${d.official ? `<div class="row" style="margin-top:14px">
+            <a class="btn" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">참여하기</a>
+            <a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${logo} 공식 사이트 열기</a>
+          </div><p class="muted" style="font-size:12px">새 탭에서 열립니다 · 런칭 전 테스트 모델이라 실제 결제는 이뤄지지 않습니다.</p>` : ""}
         </div></article>`;
     }).join("");
 
     const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ShareMate — 호주 구독 공유</title>
 <style>
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f7f5ff;color:#1d1730}
-.topbar{position:sticky;top:0;z-index:20;background:#fff3cd;color:#664d03;text-align:center;padding:10px 14px;font-size:13px;font-weight:600}
-header{background:#fff;border-bottom:1px solid #e3e8ee;padding:14px 20px}
-.logo{font-size:24px;font-weight:800;color:#6c3ce9}.logo small{display:block;font-size:12px;font-weight:500;color:#667}
-nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-nav button{border:1px solid #d5dde6;background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px}
-nav button.on{background:#6c3ce9;color:#fff;border-color:#6c3ce9}
-main{max-width:1080px;margin:auto;padding:20px 16px 40px}
-.card{background:#fff;border-radius:20px;border:1px solid #ece5ff;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-.hero{background:linear-gradient(135deg,#6c3ce9,#7c4dff 55%,#9b6bff);color:#fff;border-radius:20px;padding:34px 26px;margin:18px 0}
-.hero h1{margin:0 0 8px;font-size:34px}.hero p{opacity:.85;margin:0 0 18px}
-.btn{background:#6c3ce9;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;font-size:15px}
-.btn.sub{background:#fff;color:#6c3ce9}.btn.ghost{background:#efe9ff;color:#6c3ce9}
-input,select,textarea{width:100%;padding:11px;border:1px solid #ccd6e0;border-radius:10px;margin:6px 0 12px;font-size:15px}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
-.filters button{border:1px solid #d5dde6;background:#fff;border-radius:999px;padding:7px 13px;cursor:pointer}
-.filters button.on{background:#7c4dff;color:#fff;border-color:#7c4dff}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
-.svc{cursor:pointer}.cat{color:#667;font-size:13px}.svc h3{margin:6px 0}
-.price{font-size:24px;font-weight:800}.price span{font-size:13px;color:#667;font-weight:500}
-.off{display:inline-block;background:#efe9ff;color:#6c3ce9;font-weight:800;margin-top:6px;padding:3px 10px;border-radius:999px;font-size:13px}
-.detail{margin-top:12px;border-top:1px solid #e6ebf0;padding-top:10px;font-size:14px}.detail p{margin:6px 0}
-details{background:#fff;border-radius:20px;border:1px solid #ece5ff;padding:16px 18px;margin:14px 0;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+:root{--bg:#ffffff;--surface:#ffffff;--text:#14141f;--muted:#6b7280;--line:#e7e7ef;--dark:#0f0f1a;--dark-text:#f5f5fa;--accent:#6c3ce9;--accent-soft:#efe9ff}
+html[data-theme="dark"]{--bg:#0f0f1a;--surface:#17172a;--text:#f5f5fa;--muted:#a1a1b5;--line:#2a2a44;--dark:#ffffff;--dark-text:#14141f;--accent:#9b7bff;--accent-soft:#26204a}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--text);line-height:1.55}
+.topbar{position:sticky;top:0;z-index:20;background:var(--dark);color:var(--dark-text);text-align:center;padding:10px 14px;font-size:13px;font-weight:600}
+header{background:var(--dark);color:var(--dark-text);padding:26px 20px 20px}
+.hwrap{max-width:1080px;margin:auto;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.logo{font-size:28px;font-weight:800;letter-spacing:-.5px}.logo small{display:block;font-size:12px;font-weight:500;opacity:.65;margin-top:2px}
+#themeBtn{background:transparent;color:var(--dark-text);border:1.5px solid currentColor;border-radius:999px;padding:8px 16px;cursor:pointer;font-weight:700;font-size:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px auto 0;max-width:1080px}
+nav button{border:1.5px solid rgba(128,128,160,.45);background:transparent;color:var(--dark-text);border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:600}
+nav button.on{background:var(--dark-text);color:var(--dark);border-color:var(--dark-text)}
+main{max-width:1080px;margin:auto;padding:32px 16px 48px}
+.card{background:var(--surface);border-radius:20px;border:1px solid var(--line);padding:24px}
+.hero{background:var(--dark);color:var(--dark-text);border-radius:24px;padding:48px 36px;margin:28px 0}
+.hero h1{margin:0 0 10px;font-size:40px;letter-spacing:-1px}.hero p{opacity:.75;margin:0 0 24px;max-width:560px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;cursor:pointer;font-size:15px}
+.hero .btn{background:var(--dark-text);color:var(--dark)}
+.btn.sub{background:transparent;color:var(--dark-text);border:1.5px solid currentColor}
+.btn.ghost{background:var(--accent-soft);color:var(--accent)}
+input,select,textarea{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin:6px 0 12px;font-size:15px;background:var(--surface);color:var(--text)}
+.hero input{background:transparent;color:var(--dark-text);border-color:rgba(128,128,160,.5)}
+.hero input::placeholder{color:inherit;opacity:.55}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 22px}
+.filters button{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:600;font-size:14px}
+.filters button svg{width:18px;height:18px}
+.filters button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.svc{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.svc:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(15,15,26,.14)}
+.cat{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px}
+.catIcon{display:inline-flex}.catIcon svg{width:16px;height:16px}
+.svc h3{margin:0 0 2px;font-size:18px}
+.price{font-size:28px;font-weight:800;margin-top:16px;letter-spacing:-.5px}.price span{font-size:13px;color:var(--muted);font-weight:500}
+.off{display:inline-block;background:var(--dark);color:var(--dark-text);font-weight:800;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:13px}
+.detail{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:14px}.detail p{margin:6px 0}
+details{background:var(--surface);border-radius:20px;border:1px solid var(--line);padding:20px 24px;margin:16px 0}
 summary{font-weight:800;cursor:pointer;font-size:17px}
-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{border-bottom:1px solid #e6ebf0;padding:9px;text-align:left}
-footer{color:#667;font-size:13px;padding:24px 16px;max-width:1080px;margin:auto;line-height:1.6}
-h2{margin:26px 0 6px}.muted{color:#667}
-.svcHead{display:flex;gap:12px;align-items:center}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:9px;text-align:left}
+footer{background:var(--dark);color:var(--dark-text);font-size:13px;padding:36px 20px;line-height:1.7}
+footer .fwrap{max-width:1080px;margin:auto;opacity:.85}
+h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--muted)}
+.svcHead{display:flex;gap:14px;align-items:center}
 .logoWrap{display:inline-flex;flex:none}
-.svcLogo{width:44px;height:44px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid #ece5ff;padding:4px}
-.logoFallback{width:44px;height:44px;border-radius:12px;background:#6c3ce9;color:#fff;font-weight:800;font-size:20px;align-items:center;justify-content:center}
-.btn.official{display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:#fff;color:#6c3ce9;border:2px solid #7c4dff}
+.svcLogo{width:48px;height:48px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--line);padding:5px}
+.logoFallback{width:48px;height:48px;border-radius:14px;background:var(--dark);color:var(--dark-text);font-weight:800;font-size:20px;align-items:center;justify-content:center}
+.btn.official{display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:transparent;color:var(--text);border:2px solid var(--text)}
 .btn.official .svcLogo{width:24px;height:24px;border-radius:6px;border:0;padding:0}
 .btn.official .logoFallback{width:24px;height:24px;border-radius:6px;font-size:13px}
-.policy{background:#f7f5ff;border:1px solid #e2d8ff;border-radius:14px;padding:12px 14px;margin:10px 0;font-size:13px}
+.policy{background:var(--accent-soft);border-radius:14px;padding:14px 16px;margin:12px 0;font-size:13px}
 .policy p{margin:5px 0}
-@media(max-width:640px){.hero h1{font-size:27px}}
+.hostMeta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;font-size:13px}
+.hostName{font-weight:700}
+.demoTag{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800}
+.seatBadge{background:#0a7d42;color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
+.seatBadge.wait{background:var(--muted)}
+.sec{border-top:1px solid var(--line);padding:12px 0 4px}
+.sec h4{margin:0 0 6px;font-size:14px;letter-spacing:.2px}
+.verify{background:#0a7d42;color:#fff;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800}
+.payAmt{font-size:26px;font-weight:800;margin:2px 0}.payAmt span{font-size:13px;color:var(--muted);font-weight:500}
+.detail .btn{text-decoration:none;text-align:center}
+@media(max-width:640px){.hero{padding:36px 22px}.hero h1{font-size:30px}}
 </style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음 / 표시 가격은 예시이며 카드 청구는 이뤄지지 않습니다</div>
-<header><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div>
+<header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button id="themeBtn" onclick="toggleTheme()">다크 모드</button></div>
 <nav id="tabs">
 <button class="on" data-tab="home">홈·상품</button><button data-tab="check">테스트 체크리스트</button>
 <button data-tab="dash">내 대시보드</button><button data-tab="noti">알림함</button><button data-tab="admin">관리자</button>
@@ -189,10 +265,10 @@ h2{margin:26px 0 6px}.muted{color:#667}
 <section id="tab-noti" hidden><div class="card"><h2 style="margin-top:0">알림함</h2><p class="muted">아직 알림이 없습니다. 참여 신청·승인·결제·문의 답변이 여기에 쌓입니다.</p></div></section>
 <section id="tab-admin" hidden><div class="card"><h2 style="margin-top:0">관리자</h2><p class="muted">고객·문의·환불·정산 지표는 런칭 단계에서 실제 데이터와 연결됩니다. 현재는 테스트 화면입니다.</p></div></section>
 </main>
-<footer>ShareMate는 런칭 전 테스트 모델입니다. 실제 결제·실제 계정 공유는 이뤄지지 않으며, 표시 가격은 예시입니다. 각 서비스 이름은 설명 목적이며 해당 회사와 제휴 관계가 아닙니다. 비밀번호 공유, 주소 위장, 해외 저가권 우회 구매·재판매는 허용하지 않습니다.</footer>
+<footer><div class="fwrap">ShareMate는 런칭 전 테스트 모델입니다. 실제 결제·실제 계정 공유는 이뤄지지 않으며, 표시 가격은 예시입니다. 각 서비스 이름은 설명 목적이며 해당 회사와 제휴 관계가 아닙니다. 비밀번호 공유, 주소 위장, 해외 저가권 우회 구매·재판매는 허용하지 않습니다.</div></footer>
 <script>
-const cats=["전체","스트리밍","음악","AI·업무","업무","보안","학습","게임"];let curCat="전체";
-document.getElementById('filters').innerHTML=cats.map(c=>'<button data-c="'+c+'" class="'+(c==='전체'?'on':'')+'" onclick="setCat(this)">'+c+'</button>').join('');
+const ICONS=${JSON.stringify(ICONS)};const cats=["전체","스트리밍","음악","영상·음악","AI·업무","업무","보안","학습","게임"];let curCat="전체";
+document.getElementById('filters').innerHTML=cats.map(c=>'<button data-c="'+c+'" class="'+(c==='전체'?'on':'')+'" onclick="setCat(this)">'+(ICONS[c]||'')+c+'</button>').join('');
 function setCat(b){curCat=b.dataset.c;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));filterSvc();}
 function filterSvc(){const q=(document.getElementById('q').value||'').toLowerCase();
 document.querySelectorAll('.svc').forEach(el=>{const ok=(curCat==='전체'||el.dataset.cat===curCat)&&el.dataset.name.includes(q);el.style.display=ok?'':'none';});}
@@ -211,6 +287,9 @@ const base=t/(s+1),pay=base*1.15;
 document.getElementById('hcalc').innerHTML='자리당 기본가 <b>'+money(base)+'</b> · 참여자 결제액(수수료 15% 포함) <b>'+money(pay)+'</b> · 내 정산(자리당) <b>'+money(base)+'</b> · 전체 자리 정산 <b>'+money(base*s)+'</b>';}
 function calcSave(){const a=parseFloat(document.getElementById('calone').value)||0,s=parseFloat(document.getElementById('cseat').value)||0;
 document.getElementById('csave').innerHTML='월 <b>'+money(Math.max(0,a-s))+'</b> · 연 <b>'+money(Math.max(0,(a-s)*12))+'</b> 절약';}
+function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('sharemate_theme',t);document.getElementById('themeBtn').textContent=t==='dark'?'라이트 모드':'다크 모드';}
+function toggleTheme(){applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');}
+applyTheme(localStorage.getItem('sharemate_theme')||'light');
 calcHost();calcSave();
 try{const saved=JSON.parse(localStorage.getItem('sharemate_test')||'null');
 if(saved){document.getElementById('tname').value=saved.name;document.getElementById('temail').value=saved.email;

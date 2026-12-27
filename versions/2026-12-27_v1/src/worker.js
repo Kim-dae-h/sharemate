@@ -9,22 +9,23 @@ const DETAIL = {
   ms365:{orig:"Family A$18/월 (연 A$179)",seats:"최대 6명",invite:"이메일 초대",addr:"각자 Microsoft 계정 사용",domain:"microsoft.com",official:"https://www.microsoft.com/microsoft-365"},
   nordpass:{orig:"Family 6계정 (USD 프로모션 가격)",seats:"최대 6계정",invite:"이메일 초대",addr:"각자 독립 계정",domain:"nordpass.com",official:"https://nordpass.com"},
   duolingo:{orig:"Super Family 연 A$174.99",seats:"최대 6명",invite:"초대 링크",addr:"친구 포함 가능",domain:"duolingo.com",official:"https://www.duolingo.com"},
-  quizlet:{orig:"Family 연 US$83.99",seats:"최대 5계정",invite:"초대 링크/이메일",addr:"친구 포함 가능",domain:"quizlet.com",official:"https://quizlet.com"},
+  quizlet:{orig:"Family 연 A$95.99",seats:"최대 5계정",invite:"초대 링크/이메일",addr:"친구 포함 가능",domain:"quizlet.com",official:"https://quizlet.com"},
   nintendo:{orig:"Family 연 A$54.95",seats:"최대 8계정",invite:"가족 그룹 초대",addr:"각자 Nintendo 계정",domain:"nintendo.com",official:"https://www.nintendo.com"}
 };
 
 // 최대 공유 요금제 기준 (호주 AUD, 2026-12-27 확인). total=주최자가 내는 월 총액, maxPeople=주최자 포함 최대 인원, solo=혼자 낼 때 월 요금
 const FEE=1.15; // 플랫폼 수수료 15% 포함
+// flat:true 상품은 참여 인원과 상관없이 모두 최대 인원 기준의 같은 금액을 냅니다.
 const PLANS={
- netflix:{plan:"Premium + 추가 멤버 2명",total:46.97,maxPeople:3,solo:28.99},
+ netflix:{plan:"Premium + 추가 멤버 2명",total:46.97,maxPeople:3,solo:28.99,flat:true},
  youtube:{plan:"YouTube Premium Family",total:39.99,maxPeople:6,solo:16.99},
  spotify:{plan:"Spotify Premium Family",total:27.99,maxPeople:6,solo:15.99},
  disney:{plan:"Disney+ Premium + 추가 멤버 1명",total:32.98,maxPeople:2,solo:24.99},
  "google-ai":{plan:"Google AI Pro 가족 그룹",total:32.99,maxPeople:6,solo:32.99},
- ms365:{plan:"Microsoft 365 Family",total:18,maxPeople:6,solo:12},
+ ms365:{plan:"Microsoft 365 Family",total:18,maxPeople:6,solo:16},
  nordpass:{plan:"NordPass Family (프로모션)",total:3.39,maxPeople:6,solo:3.39},
  duolingo:{plan:"Duolingo Super Family (연 A$174.99)",total:14.58,maxPeople:6,solo:12.99},
- quizlet:{plan:"Quizlet Family (연 US$83.99)",total:10.50,maxPeople:5,solo:10.50},
+ quizlet:{plan:"Quizlet Family (연 A$95.99)",total:8,maxPeople:5,solo:5},
  nintendo:{plan:"Nintendo Switch Online Family (연 A$54.95)",total:4.58,maxPeople:8,solo:2.50}
 };
 const perPerson=(id,people)=>{const pl=PLANS[id];if(!pl)return null;const n=Math.max(2,Math.min(pl.maxPeople,people||pl.maxPeople));return pl.total/n*FEE;};
@@ -32,6 +33,7 @@ const aud=v=>"A$"+Number(v).toFixed(2);
 const savingOf=id=>{const pl=PLANS[id];const pp=perPerson(id,pl.maxPeople);return {pp,save:pl.solo-pp,rate:pl.solo>0?Math.round((pl.solo-pp)/pl.solo*100):0};};
 function peopleTable(id){
  const pl=PLANS[id];let rows="";
+ if(pl.flat)return `<p>참여 인원과 상관없이 모두 <b>${aud(perPerson(id,pl.maxPeople))}/월</b>을 냅니다.</p><p class="muted" style="font-size:12px">요금제 총액 ÷ 최대 ${pl.maxPeople}명 × 수수료 15% 포함.</p>`;
  for(let n=2;n<=pl.maxPeople;n++){const pp=perPerson(id,n);rows+=`<tr${n===pl.maxPeople?' style="font-weight:800"':''}><td>${n}명${n===pl.maxPeople?" (최대)":""}</td><td>${aud(pp)}/월</td><td>혼자 대비 ${aud(Math.max(0,pl.solo-pp))} 절약</td></tr>`;}
  return `<table><tr><th>공유 인원 (주최자 포함)</th><th>1인당 (수수료 포함)</th><th>절약</th></tr>${rows}</table><p class="muted" style="font-size:12px">인원이 늘어날수록 1인당 요금이 내려갑니다. 1인당 = 요금제 총액 ÷ 현재 인원 × 수수료 15% 포함.</p>`;
 }
@@ -60,10 +62,11 @@ const catOfOld=i=>(CATEGORIES.find(c=>c.old.includes(i))||{}).label||CAT_CATS[i]
 const catCount=c=>CATALOG.filter(r=>c.old.includes(r[2])).length;
 const MAIN_EXTRA=["chatgpt-plus","claude-pro","canva-pro","adobe-photoshop","xbox-game-pass-ultimate","playstation-plus-premium","apple-music","prime-video","notion-plus","figma-professional"];
 function catalogCard(r){
+ const rule=ruleOf(r[0]), alone=rule&&rule.shareRule==="none";
  const label=catOfOld(r[2]);
  const pp=r[5]?aud(r[5]/r[3]*FEE):null;
  const logo=r[6]?`<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(r[6])}&sz=128" alt="${esc(r[1])} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(r[1].charAt(0))}</span></span>`:`<span class="logoWrap"><span class="logoFallback" style="display:flex">${esc(r[1].charAt(0))}</span></span>`;
- return `<article class="card svc"><div class="svcTop">${logo}<span class="off">최대 ${r[3]}명</span></div><h3>${esc(r[1])}</h3><div class="cat">${catIcon(label)} ${esc(label)}</div><div class="price" style="font-size:${pp?26:16}px">${pp?pp+"<span> /월 1인당 · 최대 인원 기준 · 수수료 포함</span>":"주최자 등록 시 가격 확정"}</div><p class="muted" style="font-size:13px">${r[5]?"요금제 총 "+aud(r[5])+"/월 · 인원이 찰수록 1인당 요금이 내려갑니다.":"주최자가 요금제 총액을 입력하면 인원별 1인당 금액이 계산됩니다."}</p><a class="detailBtn" href="/service/${esc(r[0])}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">새 탭에서 자세히 보기 <span>↗</span></a></article>`;
+ return `<article class="card svc"><div class="svcTop">${logo}<span class="off">${alone?"함께 쓰기 불가":"최대 "+r[3]+"명"}</span></div><h3>${esc(r[1])}</h3><div class="cat">${catIcon(label)} ${esc(label)}</div><div class="price" style="font-size:${pp?26:16}px">${alone?"개인 요금 "+ruleMoney(rule,Math.min(...rule.solo.map(x=>x[1])))+"부터":pp?pp+"<span> /월 1인당 · 최대 인원 기준 · 수수료 포함</span>":"주최자 등록 시 가격 확정"}</div><p class="muted" style="font-size:13px">${alone?"본인 이름으로 개인 요금제에 가입해 쓰는 상품입니다.":r[5]?"요금제 총 "+aud(r[5])+"/월 · 인원이 찰수록 1인당 요금이 내려갑니다.":"주최자가 요금제 총액을 입력하면 인원별 1인당 금액이 계산됩니다."}</p><a class="detailBtn" href="/service/${esc(r[0])}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">새 탭에서 자세히 보기 <span>↗</span></a></article>`;
 }
 
 
@@ -103,6 +106,8 @@ const SHAREABLE = {
   nordpass:{max:5,total:15,seat:3.85}, duolingo:{max:5,total:14.58,seat:4.71},
   quizlet:{max:4,total:10.5,seat:4.00}, nintendo:{max:7,total:4.58,seat:2.91}
 };
+// 총액과 자리 가격은 PLANS 하나만 고치면 모든 화면에 같이 반영됩니다.
+for(const id of Object.keys(SHAREABLE)){SHAREABLE[id].total=PLANS[id].total;SHAREABLE[id].seat=Math.round(perPerson(id,PLANS[id].maxPeople)*100)/100;}
 const json = (obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json;charset=utf-8"}});
 const uid = pfx => pfx+"_"+crypto.randomUUID();
 async function ensureSchema(env){
@@ -121,11 +126,16 @@ async function upsertUser(env,email,name,role){
 async function handleApi(request,env,url){
   // 스키마 마이그레이션은 배포 시 1회 실행 완료 (seat_invite_links, host_seats/orders 추가 컬럼)
   let body={}; try{ body=await request.json(); }catch(e){}
+  if(typeof body.serviceId==="string") body.serviceId=coreId(body.serviceId);
+  const rule=ruleOf(String(body.serviceId||""));
   if(url.pathname==="/api/host-seats" && request.method==="POST"){
+    if(rule&&rule.shareRule==="none") return json({error:`${rule.name}은(는) 다른 사람과 나눌 수 없는 상품이라 등록할 수 없습니다.`},400);
     let cfg=SHAREABLE[body.serviceId]; if(!cfg&&CAT_MAP[body.serviceId]){const cm=CAT_MAP[body.serviceId];cfg={max:Math.max(1,cm.maxSeats-1),total:cm.price||0,seat:cm.price?Math.round(cm.price/cm.maxSeats*1.15*100)/100:0,sameHousehold:cm.inviteMethod==='same_household'};}
     if(!cfg) return json({error:"공유 가능한 서비스만 등록할 수 있습니다."},400);
     const seats=parseInt(body.seats)||0;
     if(seats<1||seats>cfg.max) return json({error:`이 서비스는 최대 ${cfg.max}자리까지 등록할 수 있습니다.`},400);
+    if(rule&&rule.hostAdult&&!body.hostAdult) return json({error:"최초 구매자가 만 18세 이상이어야 등록할 수 있습니다."},400);
+    if(rule&&rule.shareRule==="family"&&!body.sameHousehold) return json({error:"가족만 참여할 수 있는 서비스입니다. 가족만 초대한다는 확인이 필요합니다."},400);
     if(cfg.sameHousehold && !body.sameHousehold) return json({error:"같은 거주지 가족만 참여할 수 있는 서비스입니다. 같은 거주지 확인이 필요합니다."},400);
     if(!body.email||!String(body.email).includes("@")) return json({error:"이메일을 입력해주세요."},400);
     const links=(body.inviteLinks||[]).map(x=>String(x||"").trim()).filter(Boolean);
@@ -147,16 +157,22 @@ async function handleApi(request,env,url){
     if(!cfg) return json({error:"공유 가능한 서비스만 참여할 수 있습니다."},400);
     if(!body.email||!String(body.email).includes("@")) return json({error:"이메일을 입력해주세요."},400);
     if(!body.terms) return json({error:"제약사항 확인이 필요합니다."},400);
+    if(rule&&rule.shareRule==="none") return json({error:`${rule.name}은(는) 다른 사람과 나눌 수 없는 상품입니다. 개인 요금제로 가입해 주세요.`},403);
+    const me=cleanMe(body.me);
+    if(rule&&!me) return json({error:"내 자격요건(나라, 나이, 관계)을 입력해주세요."},400);
     // 금액은 서버 기준 자리 가격 사용 (클라이언트 금액 신뢰 안 함)
-    let amount=PLANS[body.serviceId]?perPerson(body.serviceId,PLANS[body.serviceId].maxPeople):(cfg.seat||Number(body.amount)||0); if(!amount) return json({error:"주최자 등록 시 가격 확정 후 결제할 수 있습니다."},400);
+    let amount=PLANS[body.serviceId]?joinQuote(body.serviceId,null).amount:(cfg.seat||Number(body.amount)||0); if(!amount) return json({error:"주최자 등록 시 가격 확정 후 결제할 수 있습니다."},400);
     try{ const svc=await env.DB.prepare("SELECT name FROM services WHERE id=?").bind(body.serviceId).first();
       if(svc) body._svcName=svc.name; }catch(e){}
-    const participantId=await upsertUser(env,body.email,body.name,"participant");
-    const orderId=uid("order");
     // 열린 자리 + 미사용 초대 링크 찾기
     const seat=await env.DB.prepare("SELECT * FROM host_seats WHERE service_id=? AND status='open' AND seats_remaining>0 ORDER BY created_at ASC").bind(body.serviceId).first();
+    // 최초 구매자 조건: 나라는 등록 정보, 나이는 등록할 때 만 18세 이상으로 확인
+    if(rule){const verdict=compareEligibility(rule,{country:(seat&&seat.country)||"AU",age:18},me);
+      if(verdict.status==="solo") return json({error:"공유 조건이 맞지 않습니다. "+verdict.reasons.join(". ")+". 개인 요금제로 가입할 수 있습니다.",eligibility:verdict},403);}
+    const participantId=await upsertUser(env,body.email,body.name,"participant");
+    const orderId=uid("order");
     const hostSeatId=seat?seat.id:("demo-"+body.serviceId);
-    if(seat){const joined=(seat.seats_total-seat.seats_remaining);if(PLANS[body.serviceId]){const people=Math.min(PLANS[body.serviceId].maxPeople,joined+2);amount=Math.round(perPerson(body.serviceId,people)*100)/100;}else if(seat&&seat.seat_price_aud){amount=seat.seat_price_aud;}}
+    if(seat){if(PLANS[body.serviceId]) amount=joinQuote(body.serviceId,seat).amount; else if(seat.seat_price_aud) amount=seat.seat_price_aud;}
     // TODO: Stripe 연결 후 실제 결제로 교체. env.STRIPE_SECRET_KEY가 있으면 Stripe Checkout으로 보낸다. 키는 코드/GitHub에 넣지 않고 Worker 비밀 변수로만 등록.
     if(env.STRIPE_SECRET_KEY){
       await env.DB.prepare("INSERT INTO orders (id,participant_id,host_seat_id,amount_aud,status,participant_email,participant_name,service_id) VALUES (?,?,?,?, 'pending',?,?,?)")
@@ -211,6 +227,7 @@ export default {
     if(url.pathname.startsWith('/api/')) return handleApi(request,env,url);
 
 
+    if(url.pathname==='/check') return checkPage();
     if(url.pathname.startsWith('/category/')){
       const slug=decodeURIComponent(url.pathname.slice(10));
       const cat=CATEGORIES.find(c=>c.slug===slug);
@@ -241,7 +258,7 @@ input{width:100%;padding:13px 16px;border:1px solid var(--line);border-radius:99
 <div class="grid" id="cgrid"></div>
 <div class="row"><button type="button" class="btn" id="cprev">이전</button><span id="cpage" class="muted"></span><button type="button" class="btn" id="cnext">다음</button></div>
 </main><script>
-var ITEMS=${JSON.stringify(items)};var LABEL=${JSON.stringify(cat.label)};var ICON=${JSON.stringify(catIcon(cat.label))};
+var ITEMS=${JSON.stringify(items)};var ALONE=${JSON.stringify(Object.fromEntries(items.map(r=>[r[0],ruleOf(r[0])]).filter(x=>x[1]&&x[1].shareRule==="none").map(x=>[x[0],ruleMoney(x[1],Math.min(...x[1].solo.map(y=>y[1])))])))};var LABEL=${JSON.stringify(cat.label)};var ICON=${JSON.stringify(catIcon(cat.label))};
 var q='',pg=1;
 function aud(v){return 'A$'+Number(v).toFixed(2);}
 function filtered(){return ITEMS.filter(function(r){return r[1].toLowerCase().includes(q);});}
@@ -249,7 +266,7 @@ function render(){var list=filtered();var pages=Math.max(1,Math.ceil(list.length
 document.getElementById('cgrid').innerHTML=list.slice((pg-1)*24,pg*24).map(function(r){
 var pp=r[5]?aud(r[5]/r[3]*1.15):null;
 var logo=r[6]?'<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain='+r[6]+'&sz=128" alt="" loading="lazy"></span>':'<span class="logoFallback" style="display:flex">'+r[1].charAt(0)+'</span>';
-return '<article class="card"><div class="svcTop">'+logo+'<span class="off">최대 '+r[3]+'명</span></div><h3>'+r[1]+'</h3><div class="cat">'+ICON+' '+LABEL+'</div><div class="price" style="font-size:'+(pp?26:16)+'px">'+(pp?pp+'<span> /월 1인당 · 최대 인원 기준 · 수수료 포함</span>':'주최자 등록 시 가격 확정')+'</div><p class="muted" style="font-size:13px">'+(r[5]?'요금제 총 '+aud(r[5])+'/월':'주최자가 총액을 입력하면 1인당 금액이 계산됩니다.')+'</p><a class="detailBtn" href="/service/'+r[0]+'" target="_blank" rel="noopener noreferrer">새 탭에서 자세히 보기 <span>↗</span></a></article>';
+return '<article class="card"><div class="svcTop">'+logo+'<span class="off">'+(ALONE[r[0]]?'함께 쓰기 불가':'최대 '+r[3]+'명')+'</span></div><h3>'+r[1]+'</h3><div class="cat">'+ICON+' '+LABEL+'</div><div class="price" style="font-size:'+(pp?26:16)+'px">'+(ALONE[r[0]]?'개인 요금 '+ALONE[r[0]]+'부터':pp?pp+'<span> /월 1인당 · 최대 인원 기준 · 수수료 포함</span>':'주최자 등록 시 가격 확정')+'</div><p class="muted" style="font-size:13px">'+(ALONE[r[0]]?'본인 이름으로 개인 요금제에 가입해 쓰는 상품입니다.':r[5]?'요금제 총 '+aud(r[5])+'/월':'주최자가 총액을 입력하면 1인당 금액이 계산됩니다.')+'</p><a class="detailBtn" href="/service/'+r[0]+'" target="_blank" rel="noopener noreferrer">새 탭에서 자세히 보기 <span>↗</span></a></article>';
 }).join('')||'<p class="muted">검색 결과가 없습니다.</p>';
 document.getElementById('cpage').textContent=pg+' / '+pages+' 페이지 · '+list.length.toLocaleString()+'개';}
 document.getElementById('cq').addEventListener('input',function(){q=this.value.trim().toLowerCase();pg=1;render();});
@@ -261,20 +278,24 @@ render();
     }
     if(url.pathname.startsWith('/service/')){
       const id=decodeURIComponent(url.pathname.slice(9));
-      const pl=PLANS[id], d=DETAIL[id];
+      if(coreId(id)!==id) return Response.redirect(url.origin+"/service/"+coreId(id),302);
+      const pl=PLANS[id], d=DETAIL[id], rule=ruleOf(id);
       if(!pl||!d){const cm=CAT_MAP[id]; if(!cm) return new Response("서비스를 찾을 수 없습니다.",{status:404,headers:{"content-type":"text/plain;charset=utf-8"}});
       const pp=cm.price?Math.round(cm.price/cm.maxSeats*1.15*100)/100:null;
       let rows2=""; for(let n=2;n<=cm.maxSeats;n++){rows2+="<tr><td>"+n+"명"+(n===cm.maxSeats?" (최대)":"")+"</td><td>"+(cm.price?aud(cm.price/n*1.15)+"/월":"주최자 등록 시 가격 확정")+"</td></tr>";}
-      const page2="<!doctype html><html lang=\"ko\" data-theme=\"dark\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+esc(cm.name)+" — ShareMate</title><style>body{font-family:system-ui;margin:0;background:#0f1117;color:#eef1f6}main{max-width:760px;margin:auto;padding:28px}.card{background:#1a1d27;border:1px solid #2a2f3d;border-radius:18px;padding:20px;margin:14px 0}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #2a2f3d;text-align:left}.btn{display:inline-block;background:#12b981;color:#04120c;font-weight:800;padding:12px 18px;border-radius:12px;text-decoration:none}input{width:100%;padding:11px;border-radius:10px;border:1px solid #2a2f3d;background:#0f1117;color:#eef1f6;margin:6px 0 12px}.muted{color:#9aa3b2}</style></head><body><main>"
-      +"<p class=\"muted\">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음</p><h1>"+esc(cm.name)+"</h1><p class=\"muted\">"+esc(cm.category)+" · 최대 "+cm.maxSeats+"명 공유 · 초대 방식: "+(cm.inviteMethod==="same_household"?"같은 거주지 가족 초대":cm.inviteMethod==="link"?"초대 링크":"이메일 초대")+"</p>"
+      const page2="<!doctype html><html lang=\"ko\" data-theme=\"dark\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+esc(cm.name)+" — ShareMate</title><style>body{font-family:system-ui;margin:0;background:#0f1117;color:#eef1f6}main{max-width:760px;margin:auto;padding:28px}.card{background:#1a1d27;border:1px solid #2a2f3d;border-radius:18px;padding:20px;margin:14px 0}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #2a2f3d;text-align:left}.btn{display:inline-block;background:#12b981;color:#04120c;font-weight:800;padding:12px 18px;border-radius:12px;text-decoration:none}input{width:100%;padding:11px;border-radius:10px;border:1px solid #2a2f3d;background:#0f1117;color:#eef1f6;margin:6px 0 12px}.muted{color:#9aa3b2}"+ELIG_CSS+"a{color:#2fd39a}</style></head><body><main>"
+      +"<p class=\"muted\">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음</p><h1>"+esc(cm.name)+"</h1><p class=\"muted\">"+esc(cm.category)+(rule&&rule.shareRule==="none"?" · 함께 쓰기 불가":rule?" · "+RULE_LABEL[rule.shareRule]:" · 최대 "+cm.maxSeats+"명 공유 · 초대 방식: "+(cm.inviteMethod==="same_household"?"같은 거주지 가족 초대":cm.inviteMethod==="link"?"초대 링크":"이메일 초대"))+"</p>"
+      +(rule?soloCard(rule):"")
+      +(rule&&rule.shareRule==="none"?"<p><a href=\"/check\">내 조건으로 다른 상품 찾기</a></p></main></body></html>":""
       +"<div class=\"card\"><h2>주최자 정보</h2><p>주최자 모집 중 · 주최자가 먼저 공식 사이트에서 구매한 뒤 빈자리를 등록합니다.</p></div>"
       +"<div class=\"card\"><h2>신청자가 지불할 금액</h2><p>"+(pp?aud(pp)+"/월 (최대 인원 기준 1인당, 수수료 포함 · 약정 없음)":"주최자 등록 시 가격 확정 — 주최자가 요금제 총액을 입력하면 1인당 금액이 계산됩니다.")+"</p><h3>인원별 요금표</h3><table><tr><th>공유 인원</th><th>1인당</th></tr>"+rows2+"</table></div>"
       +"<div class=\"card\"><h2>혜택</h2><p>인원이 찰수록 1인당 요금이 내려갑니다. 본인 계정 사용, 비밀번호 공유 없음, 해지 시 당월분만 부담.</p></div>"
       +"<div class=\"card\"><h2>제약사항</h2><p>"+(cm.inviteMethod==="same_household"?"같은 거주지 가족만 참여 가능합니다. ":"")+"공식 초대만 허용 · 비밀번호 공유 금지 · 자리 미작동 시 24시간 신고 환불.</p></div>"
-      +"<div class=\"card\"><h2>참여하기 — ShareMate 안 결제</h2><label>이름</label><input id=\"nm\"><label>이메일</label><input id=\"em\" type=\"email\"><label><input type=\"checkbox\" id=\"tm\" style=\"width:auto\"> 제약사항을 확인했습니다</label><p><button class=\"btn\" id=\"pay\" type=\"button\">결제하기</button></p><div id=\"out\"></div></div>"
+      +"<div class=\"card\"><h2>참여하기 — ShareMate 안 결제</h2>"+(rule?ELIG_FIELDS+"<div id=\"verdict\" class=\"verdict\"></div>":"")+"<label>이름</label><input id=\"nm\"><label>이메일</label><input id=\"em\" type=\"email\"><label><input type=\"checkbox\" id=\"tm\" style=\"width:auto\"> 제약사항을 확인했습니다</label><p><button class=\"btn\" id=\"pay\" type=\"button\">결제하기</button></p><div id=\"out\"></div></div>"
       +"<p><a href=\"/\" style=\"color:#2fd39a\">← 전체 카탈로그로</a></p></main><script>"
-      +"document.getElementById('pay').addEventListener('click',async function(){var out=document.getElementById('out');if(!document.getElementById('em').value.includes('@')){out.textContent='이메일을 입력해주세요.';return;}if(!document.getElementById('tm').checked){out.textContent='제약사항 확인이 필요합니다.';return;}out.textContent='결제 진행 중...';var res=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:\""+id+"\",name:document.getElementById('nm').value,email:document.getElementById('em').value,terms:true})});var data=await res.json().catch(function(){return{};});if(res.ok&&data.checkoutUrl){location.href=data.checkoutUrl;return;}out.innerHTML=res.ok?'<b>결제 완료 (테스트)</b><p>초대 링크: <a href=\"'+data.inviteLink+'\" target=\"_blank\" rel=\"noopener\">'+data.inviteLink+'</a></p>':'결제 실패: '+(data.error||res.status);});"
-      +"</script></body></html>";
+      +(rule?ELIG_JS()+eligPageJs(rule):"function eligMe(){return undefined}")
+      +"document.getElementById('pay').addEventListener('click',async function(){var out=document.getElementById('out');if(!document.getElementById('em').value.includes('@')){out.textContent='이메일을 입력해주세요.';return;}if(!document.getElementById('tm').checked){out.textContent='제약사항 확인이 필요합니다.';return;}out.textContent='결제 진행 중...';var res=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:\""+id+"\",name:document.getElementById('nm').value,email:document.getElementById('em').value,terms:true,me:eligMe()})});var data=await res.json().catch(function(){return{};});if(res.ok&&data.checkoutUrl){location.href=data.checkoutUrl;return;}out.innerHTML=res.ok?'<b>결제 완료 (테스트)</b><p>초대 링크: <a href=\"'+data.inviteLink+'\" target=\"_blank\" rel=\"noopener\">'+data.inviteLink+'</a></p>':'결제 실패: '+(data.error||res.status);});"
+      +"</script></body></html>");
       return new Response(page2,{headers:{"content-type":"text/html;charset=utf-8"}});}
       let svc=null, seatRow=null;
       try{ svc=await env.DB.prepare("SELECT * FROM services WHERE id=?").bind(id).first(); }catch(e){}
@@ -283,9 +304,7 @@ render();
       const demo=DEMO_SEATS[id]||{host:"주최자 모집 중",remaining:0,instant:false};
       const hostName=seatRow?(seatRow.host_name||"등록된 주최자"):demo.host;
       const remaining=seatRow?seatRow.seats_remaining:demo.remaining;
-      const joined=seatRow?(seatRow.seats_total-seatRow.seats_remaining):0;
-      const people=Math.min(pl.maxPeople,joined+2);
-      const pp=Math.round(perPerson(id,people)*100)/100;
+      const {people,amount:pp}=joinQuote(id,seatRow);
       const sv=savingOf(id);
       const page=`<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)} — ShareMate</title>
 <style>:root{--bg:#0f1117;--surface:#1a1d27;--text:#eef1f6;--muted:#9aa3b2;--line:#2a2f3d;--accent:#2fd39a;--accent-soft:#123128}
@@ -297,21 +316,25 @@ h1{font-size:36px;margin:8px 0}h2{margin:0 0 10px}.muted{color:var(--muted)}tabl
 .btn{background:#12b981;color:#fff;border:0;border-radius:999px;padding:14px 24px;font-weight:800;cursor:pointer;font-size:16px;width:100%}
 .btn:disabled{opacity:.45}input{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;margin:6px 0 12px;background:var(--bg);color:var(--text)}
 .logo{width:64px;height:64px;border-radius:18px;background:#fff;padding:8px;object-fit:contain}
-a{color:var(--accent)}</style></head><body>
+a{color:var(--accent)}${ELIG_CSS}</style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음</div><main>
 <p><a href="/" target="_blank" rel="noopener noreferrer">← ShareMate 홈 (새 탭)</a></p>
 <img class="logo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(name)} 로고">
 <h1>${esc(name)}</h1><p class="muted">${esc(pl.plan)} · 최대 ${pl.maxPeople}명 (주최자 포함) · 요금제 총 ${aud(pl.total)}/월</p>
-<div class="price">${aud(pp)}<span style="font-size:15px;color:var(--muted)"> /월 1인당 · 현재 ${people}명 기준 · 수수료 포함</span> ${sv.rate>0?`<span class="off">최대 인원 시 혼자 대비 -${sv.rate}%</span>`:""}</div>
+<div class="price">${aud(pp)}<span style="font-size:15px;color:var(--muted)"> /월 · 지금 참여하면 내는 금액 (${pl.flat?"참여 인원과 상관없이 같은 금액":people+"명 기준"}, 수수료 포함)</span> ${sv.rate>0?`<span class="off">최대 인원 시 혼자 대비 -${sv.rate}%</span>`:""}</div>
+<p class="muted">${pl.flat?"":`인원이 다 차면 최저 ${aud(sv.pp)}/월 (${pl.maxPeople}명 기준) · `}공유 조건: ${esc(RULE_LABEL[rule.shareRule])}</p>
 <div class="card"><h2>주최자 정보</h2><p><b>${esc(hostName)}</b>${seatRow?"":" <span class=off>테스트 데이터</span>"} · 남은 자리 <b>${remaining}개</b> · ${remaining>0?"결제 즉시 초대 링크 자동 전달":"대기 신청"}</p>
 <p class="muted">주최자는 공식 사이트에서 먼저 구매한 구독의 빈자리를 등록합니다. <a href="${esc(d.official)}" target="_blank" rel="noopener noreferrer">공식 사이트 열기 ↗</a></p></div>
 <div class="card"><h2>신청자가 지불할 금액 · 인원별 요금</h2>${peopleTable(id)}
-<p>현재 신청 시 <b>${aud(pp)}/월</b> (현재 ${people}명 기준). 인원이 늘어나면 다음 달부터 더 낮은 1인당 요금이 적용됩니다. 약정 없음 · 해지 시 당월분만 부담.</p></div>
+<p>현재 신청 시 <b>${aud(pp)}/월</b> ${pl.flat?"(모두 같은 금액).":`(현재 ${people}명 기준). 인원이 늘어나면 다음 달부터 더 낮은 1인당 요금이 적용됩니다.`} 약정 없음 · 해지 시 당월분만 부담.</p></div>
 <div class="card"><h2>혜택</h2><p>혼자 낼 때 ${aud(pl.solo)}/월 대비 최대 인원 기준 1인당 ${aud(sv.pp)}/월, 월 ${aud(Math.max(0,sv.save))} · 연 ${aud(Math.max(0,sv.save*12))} 절약.</p><p>본인 계정으로 사용 · 비밀번호 공유 없음 · 공식 초대만 전달.</p></div>
-<div class="card"><h2>제약사항</h2><p>· 초대 방식: ${esc(d.invite)} (${esc(d.seats)})</p><p>· 주소 조건: ${esc(d.addr)}</p>
+<div class="card"><h2>제약사항</h2><p>· 초대 방식: ${esc(d.invite)} (${esc(d.seats)})</p><p>· 주소 조건: ${esc(d.addr)}</p><p>· ${esc(rule.note)}</p>
 ${["youtube","spotify"].includes(id)?"<p>· 같은 거주지 조건이 있어 낯선 사람 자리 등록을 차단합니다.</p>":""}
 <p>· 비밀번호 공유 금지 · 자리가 작동하지 않으면 24시간 내 신고 시 환불 검토</p></div>
+${soloCard(rule)}
 <div class="card"><h2>참여하기 · ShareMate 안에서 결제</h2>
+<h3>1. 자격 확인</h3><p class="muted">최초 구매자: ${esc({AU:"호주",KR:"한국",ETC:"그 밖의 나라"}[(seatRow&&seatRow.country)||"AU"]||"호주")} 거주, 만 18세 이상</p>
+${ELIG_FIELDS}<div id="verdict" class="verdict" aria-live="polite"></div><h3>2. 신청 정보</h3>
 <p class="muted">주문 요약: ${esc(name)} · 주최자 ${esc(hostName)} · ${aud(pp)}/월 (수수료 포함)</p>
 <label>이름</label><input id="coName" placeholder="이름">
 <label>이메일</label><input id="coEmail" type="email" placeholder="you@example.com">
@@ -321,12 +344,13 @@ ${["youtube","spotify"].includes(id)?"<p>· 같은 거주지 조건이 있어 �
 <div id="coResult" style="margin-top:16px"></div></div>
 </main><script>
 var svcId=${JSON.stringify(id)};
-function validate(){var ok=document.getElementById('coName').value.trim()&&document.getElementById('coEmail').value.includes('@')&&document.getElementById('coTerms').checked;document.getElementById('coPay').disabled=!ok;}
+${ELIG_JS()}${eligPageJs(rule,(seatRow&&seatRow.country)||"AU")}
+function validate(){var ok=eligOk()&&document.getElementById('coName').value.trim()&&document.getElementById('coEmail').value.includes('@')&&document.getElementById('coTerms').checked;document.getElementById('coPay').disabled=!ok;}
 ['coName','coEmail'].forEach(function(i){document.getElementById(i).addEventListener('input',validate);});
-document.getElementById('coTerms').addEventListener('change',validate);
+document.getElementById('coTerms').addEventListener('change',validate);eligWatch(validate);validate();
 document.getElementById('coPay').addEventListener('click',async function(){
  var out=document.getElementById('coResult');out.textContent='결제 진행 중...';
- var res=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:svcId,name:document.getElementById('coName').value,email:document.getElementById('coEmail').value,terms:true})});
+ var res=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:svcId,name:document.getElementById('coName').value,email:document.getElementById('coEmail').value,terms:true,me:eligMe()})});
  var data=await res.json().catch(function(){return{};});
  if(res.ok&&data.checkoutUrl){location.href=data.checkoutUrl;return;}
  if(res.ok){out.innerHTML='<b>결제 완료 (테스트 결제 · 실제 카드 청구 없음)</b><p>주문 '+data.orderId+' · A$'+Number(data.amountAud).toFixed(2)+'</p><p>초대 링크가 자동 전달됐습니다:</p><p><a href="'+data.inviteLink+'" target="_blank" rel="noopener noreferrer">'+data.inviteLink+'</a></p>';}
@@ -355,7 +379,7 @@ document.getElementById('coPay').addEventListener('click',async function(){
       const remaining = isDemo ? demoSeat.remaining : real.reduce((a,r)=>a+(r.seats_remaining||0),0);
       const hostName = isDemo ? demoSeat.host : ((real[0]&&real[0].host_name)||"등록된 주최자 "+real.length+"명");
       const instant = isDemo ? demoSeat.instant : remaining>0;
-      const origNum = num(d.orig), seatNum = num(s.seat_price);
+      const origNum = num(d.orig), seatNum = PLANS[s.id]?savingOf(s.id).pp:num(s.seat_price);
       const saving = (origNum && seatNum && origNum>seatNum) ? "월 A$"+(origNum-seatNum).toFixed(2)+" · 연 A$"+((origNum-seatNum)*12).toFixed(2)+" 절약" : "원래 요금보다 저렴하게 이용";
       const logo = d.domain ? `<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(s.name)} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(s.name.charAt(0))}</span></span>` : "";
       const seatBadge = remaining>0 ? `<span class="seatBadge">${instant?"즉시 접근 · ":""}남은 자리 ${remaining}개</span>` : `<span class="seatBadge wait">대기 신청</span>`;
@@ -363,9 +387,10 @@ document.getElementById('coPay').addEventListener('click',async function(){
       return `<article class="card svc" data-cat="${esc(s.category)}" data-name="${esc(s.name.toLowerCase())}">
         <div class="svcTop">${logo}${heart}</div>
         <h3>${esc(s.name)}</h3>
-        <div class="cat">${catIcon(s.category)} ${esc(s.category)} · 미리보기</div>
-        <div class="price">${PLANS[s.id]?aud(savingOf(s.id).pp):esc(s.seat_price)}<span> /월 · 최대 ${PLANS[s.id]?PLANS[s.id].maxPeople:"-"}명 기준 1인당</span>${PLANS[s.id]&&savingOf(s.id).rate>0?`<span class="off">혼자 대비 -${savingOf(s.id).rate}%</span>`:''}</div>
+        <div class="cat">${catIcon(s.category)} ${esc(s.category)} · ${ruleOf(s.id)?RULE_LABEL[ruleOf(s.id).shareRule]:"미리보기"}</div>
+        <div class="price">${PLANS[s.id]?(PLANS[s.id].flat?"":"<span style=\"white-space:nowrap\">최저</span>")+aud(savingOf(s.id).pp):esc(s.seat_price)}<span> /월 · 최대 ${PLANS[s.id]?PLANS[s.id].maxPeople:"-"}명 기준 1인당</span>${PLANS[s.id]&&savingOf(s.id).rate>0?`<span class="off">혼자 대비 -${savingOf(s.id).rate}%</span>`:''}</div>
         <div class="cat">${PLANS[s.id]?esc(PLANS[s.id].plan)+" · 총 "+aud(PLANS[s.id].total)+"/월 · 최대 "+PLANS[s.id].maxPeople+"명":""}</div>
+        ${PLANS[s.id]?`<div class="cat">${PLANS[s.id].flat?"모두 같은 금액":"지금 참여하면"} ${aud(joinQuote(s.id,real.find(r=>r.seats_remaining>0)||null).amount)}/월</div>`:""}
         <div class="hostMeta"><span class="hostName">${esc(hostName)}</span>${isDemo?'<span class="demoTag">테스트 데이터</span>':''}${seatBadge}</div>
         <a class="detailBtn" href="/service/${esc(s.id)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">${remaining>0?`잔여 ${remaining}자리 · 새 탭에서 자세히 보기`:'새 탭에서 자세히 보기'} <span aria-hidden="true">↗</span></a>
         <div class="detail" hidden>
@@ -374,10 +399,10 @@ document.getElementById('coPay').addEventListener('click',async function(){
             <p>남은 자리 <b>${remaining}개</b> · ${instant?"결제 즉시 초대 링크 자동 전달":"초대 준비 후 전달 / 대기 신청"}</p>
             <p class="muted">주최자는 공식 사이트에서 먼저 구매한 구독의 빈자리를 등록합니다.</p></div>
           <div class="sec"><h4>신청자가 지불할 금액</h4>
-            <p class="payAmt">${esc(s.seat_price)}<span>/월</span></p>
+            <p class="payAmt">${PLANS[s.id]?aud(joinQuote(s.id,real.find(r=>r.seats_remaining>0)||null).amount):esc(s.seat_price)}<span>/월</span></p>
             <p>플랫폼 수수료 포함 · 약정 없음 · 해지 시 당월분만 부담</p></div>
           <div class="sec"><h4>혜택</h4>
-            <p>주최자 원래 요금 ${esc(d.orig||"-")} 대비 <b>${esc(s.discount_rate||"")}</b></p>
+            <p>주최자 원래 요금 ${esc(d.orig||"-")} 대비 최대 인원 기준</p>
             <p>${saving}</p>
             <p>본인 계정으로 사용 · 비밀번호 공유 없음</p></div>
           <div class="sec"><h4>제약사항</h4>
@@ -387,7 +412,7 @@ document.getElementById('coPay').addEventListener('click',async function(){
             <p>· 비밀번호 공유 금지, 공식 초대·라이선스 전달만 허용</p>
             <p>· 자리가 작동하지 않으면 24시간 내 신고 시 환불 검토</p></div>
           ${d.official ? `<div class="row" style="margin-top:14px">
-            <button type="button" class="btn" data-action="checkout" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-price="${esc(s.seat_price)}" data-host="${esc(hostName)}" data-remain="${remaining}">참여하기</button>
+            <a class="btn" href="/service/${esc(s.id)}" target="_blank" rel="noopener noreferrer">참여하기</a>
             <a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer">${logo} 공식 사이트 열기</a>
           </div><p class="muted" style="font-size:12px">참여·결제는 ShareMate 안에서 진행됩니다 · 테스트 결제에서는 실제 카드 청구가 없습니다.</p>` : ""}
         </div></article>`;
@@ -518,6 +543,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     <div class="row" style="max-width:460px;margin-top:18px">
       <button type="button" class="btn" data-action="scroll" data-target="services">자리 참여하기</button>
       <button type="button" class="btn sub" data-action="scroll" data-target="host">내 구독 나누기</button>
+      <a class="btn sub" href="/check" style="text-decoration:none;text-align:center">내 조건으로 찾기</a>
     </div></div>
     <div class="heroArt" aria-hidden="true"><div class="disc"></div><div class="discHole"></div><span class="floatIcon fi1">▶</span><span class="floatIcon fi2">♪</span><span class="floatIcon fi3">✦</span></div>
   </div>
@@ -544,13 +570,14 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
         <label>국가</label><select id="wcountry"><option value="AU">Australia (호주)</option></select>
         <label>서비스 검색 (전체 카탈로그)</label><input id="wsvcSearch" list="wsvcList" placeholder="서비스 이름 입력 후 선택"><datalist id="wsvcList"></datalist><div class="svcPick" id="wsvcPick"></div>
         <p class="muted" id="wsvcInfo"></p>
-        <label id="wsameWrap" style="display:none"><input type="checkbox" id="wsame" style="width:auto"> 같은 거주지 가족만 참여하는 서비스임을 확인합니다</label>
+        <label id="wsameWrap" style="display:none"><input type="checkbox" id="wsame" style="width:auto"> <span id="wsameText"></span></label>
       </div>
       <div class="wizPane" data-pane="2" hidden>
         <h3 style="margin-top:0">주최자 정보</h3>
         <label>이름</label><input id="wname" placeholder="예: 민준 K.">
         <label>이메일</label><input id="wemail" type="email" placeholder="host@example.com">
         <p class="muted">정산·참여 알림을 받을 이메일입니다.</p>
+        <label><input type="checkbox" id="wadult" style="width:auto"> 만 18세 이상입니다</label>
       </div>
       <div class="wizPane" data-pane="3" hidden>
         <h3 style="margin-top:0">공개범위</h3>
@@ -593,7 +620,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     </ol>
     <h3>절약 계산기</h3>
     <div class="row"><div><label>혼자 낼 때 (A$/월)</label><input id="calone" type="number" value="28.99"></div>
-    <div><label>자리 가격 (A$/월)</label><input id="cseat" type="number" value="9.93"></div></div>
+    <div><label>자리 가격 (A$/월)</label><input id="cseat" type="number" value="18.01"></div></div>
     <p id="csave"></p>
   </details>
 
@@ -689,22 +716,23 @@ applyTheme(localStorage.getItem('sharemate_theme_v2')||'dark');
 calcSave();
 
 // ---- 주최자 등록 마법사 ----
-const SHAREABLE_JS={netflix:{name:"Netflix",max:2,total:28.99,seat:9.93},youtube:{name:"YouTube Premium",max:5,total:39.99,seat:6.24,same:true},spotify:{name:"Spotify",max:5,total:27.99,seat:7.14,same:true},disney:{name:"Disney+",max:1,total:24.99,seat:7.49},"google-ai":{name:"Google AI Pro",max:5,total:32.99,seat:8.04},ms365:{name:"Microsoft 365 Family",max:5,total:18,seat:4.72},nordpass:{name:"NordPass Family",max:5,total:15,seat:3.85},duolingo:{name:"Duolingo Super",max:5,total:14.58,seat:4.71},quizlet:{name:"Quizlet Family",max:4,total:10.5,seat:4},nintendo:{name:"Nintendo Switch Online",max:7,total:4.58,seat:2.91}};
+const SHAREABLE_JS=${JSON.stringify(Object.fromEntries(Object.entries(SHAREABLE).map(([id,v])=>[id,{name:RULES[id].name,max:v.max,total:v.total,seat:v.seat,flat:!!PLANS[id].flat,same:["household","family"].includes(RULES[id].shareRule),family:RULES[id].shareRule==="family"}])))};const NO_SHARE=${JSON.stringify(CATALOG.map(r=>r[0]).filter(id=>ruleOf(id)&&ruleOf(id).shareRule==="none"))};
 let wStep=1,wSvc="netflix",wSlot=2;
-function wRenderSvc(){document.getElementById('wsvcPick').innerHTML=Object.entries(SHAREABLE_JS).map(function(e){var id=e[0],v=e[1];return '<button type="button" data-action="wPick" data-id="'+id+'" class="'+(id===wSvc?'on':'')+'">'+v.name+'<br><small class="muted">최대 '+v.max+'자리'+(v.same?' · 같은 거주지':'')+'</small></button>';}).join('');
+function wRenderSvc(){document.getElementById('wsvcPick').innerHTML=Object.entries(SHAREABLE_JS).map(function(e){var id=e[0],v=e[1];return '<button type="button" data-action="wPick" data-id="'+id+'" class="'+(id===wSvc?'on':'')+'">'+v.name+'<br><small class="muted">최대 '+v.max+'자리'+(v.family?' · 가족만':v.same?' · 같은 거주지':'')+'</small></button>';}).join('');
 const v=SHAREABLE_JS[wSvc];document.getElementById('wsvcInfo').textContent=v.name+' · 요금제 총액 A$'+v.total.toFixed(2)+'/월 · 최대 '+v.max+'자리까지 공유 가능';
 document.getElementById('wsameWrap').style.display=v.same?'block':'none';
-document.getElementById('wtotal').value=v.total;document.getElementById('wseatPrice').value=(v.total/Math.min(v.max+1,wSlot+1)*1.15).toFixed(2);
+document.getElementById('wsameText').textContent=v.family?'가족만 초대하는 서비스임을 확인합니다':'같은 거주지 가족만 참여하는 서비스임을 확인합니다';
+document.getElementById('wtotal').value=v.total;document.getElementById('wseatPrice').value=(v.flat?v.seat:v.total/Math.min(v.max+1,wSlot+1)*1.15).toFixed(2);
 wSlot=Math.min(wSlot,v.max);document.getElementById('wslotNum').textContent=wSlot;wCalc();}
-function wPick(id){wSvc=id;wRenderSvc();}
-function wSlots(d){const v=SHAREABLE_JS[wSvc];wSlot=Math.max(1,Math.min(v.max,wSlot+d));document.getElementById('wslotNum').textContent=wSlot;var t=parseFloat(document.getElementById('wtotal').value)||v.total;document.getElementById('wseatPrice').value=(t/(wSlot+1)*1.15).toFixed(2);wCalc();}
+function wPick(id){if(id!==wSvc)document.getElementById('wsame').checked=false;wSvc=id;wRenderSvc();}
+function wSlots(d){const v=SHAREABLE_JS[wSvc];wSlot=Math.max(1,Math.min(v.max,wSlot+d));document.getElementById('wslotNum').textContent=wSlot;var t=parseFloat(document.getElementById('wtotal').value)||v.total;document.getElementById('wseatPrice').value=(v.flat?v.seat:t/(wSlot+1)*1.15).toFixed(2);wCalc();}
 function wCalc(){const total=parseFloat(document.getElementById('wtotal').value)||0,each=parseFloat(document.getElementById('wseatPrice').value)||0;
 const recv=each*wSlot,net=Math.max(0,total-recv);
 document.getElementById('wpriceTitle').textContent='자리 가격 · '+SHAREABLE_JS[wSvc].name;
 document.getElementById('wpriceSub').textContent='최대 '+SHAREABLE_JS[wSvc].max+'명 · 요금제 A$'+total.toFixed(2)+'/월';
 document.getElementById('wEach').textContent=money(each);document.getElementById('wReceive').textContent=money(recv);
 document.getElementById('wNet').textContent=money(net);
-document.getElementById('wSave').textContent='현재 '+(wSlot+1)+'명 기준 1인당 '+money(each)+' · 인원이 늘수록 1인당 요금이 내려갑니다 · 연간 '+money(recv*12)+' 절약';}
+document.getElementById('wSave').textContent='현재 '+(wSlot+1)+'명 기준 1인당 '+money(each)+(SHAREABLE_JS[wSvc].flat?' · 참여자는 모두 같은 금액을 냅니다 · 연간 ':' · 인원이 늘수록 1인당 요금이 내려갑니다 · 연간 ')+money(recv*12)+' 절약';}
 function wShow(){document.querySelectorAll('.wizPane').forEach(el=>el.hidden=parseInt(el.dataset.pane)!==wStep);
 document.querySelectorAll('#wizStepList li').forEach(li=>{const n=parseInt(li.dataset.step);li.className=n===wStep?'on':(n<wStep?'done':'');});
 document.getElementById('wBack').style.visibility=wStep===1?'hidden':'visible';
@@ -712,8 +740,9 @@ document.getElementById('wNext').textContent=wStep===5?'자리 등록 완료하�
 if(wStep===5){document.getElementById('wlinks').innerHTML=Array.from({length:wSlot},(_,i)=>'<label>초대 링크 '+(i+1)+'</label><input class="wlink" placeholder="https://... 초대 링크 붙여넣기">').join('');}}
 async function wGo(d){
   if(d>0){
-    if(wStep===1&&SHAREABLE_JS[wSvc].same&&!document.getElementById('wsame').checked){alert('같은 거주지 확인이 필요합니다.');return;}
+    if(wStep===1&&SHAREABLE_JS[wSvc].same&&!document.getElementById('wsame').checked){alert('참여 조건 확인이 필요합니다.');return;}
     if(wStep===2&&!document.getElementById('wemail').value.includes('@')){alert('이메일을 입력해주세요.');return;}
+    if(wStep===2&&!document.getElementById('wadult').checked){alert('만 18세 이상만 등록할 수 있습니다.');return;}
     if(wStep===5){await wSubmit();return;}
   }
   wStep=Math.max(1,Math.min(5,wStep+d));wShow();}
@@ -727,7 +756,7 @@ async function wSubmit(){
     serviceId:wSvc,country:document.getElementById('wcountry').value,name:document.getElementById('wname').value,
     email:document.getElementById('wemail').value,visibility:document.querySelector('input[name=wvis]:checked').value,
     seats:wSlot,seatPrice:parseFloat(document.getElementById('wseatPrice').value)||null,
-    sameHousehold:document.getElementById('wsame').checked,inviteLinks:links,terms:true})});
+    sameHousehold:document.getElementById('wsame').checked,hostAdult:document.getElementById('wadult').checked,inviteLinks:links,terms:true})});
   const data=await res.json().catch(()=>({}));
   msg.innerHTML=res.ok?'<b>등록 완료!</b> '+SHAREABLE_JS[wSvc].name+' 자리 '+data.seatsRemaining+'개가 공개됐습니다. 참여자 결제 즉시 초대 링크가 자동 전달됩니다.':'등록 실패: '+(data.error||res.status);
 }
@@ -796,6 +825,7 @@ document.getElementById('wsvcList').innerHTML=CATALOG_JS.map(function(r){return 
 document.getElementById('wsvcSearch').addEventListener('change',function(){var name=this.value;var r=CATALOG_JS.find(function(x){return x[1]===name;});if(!r)return;
 var coreMap={'netflix':'netflix','youtube-premium':'youtube','spotify':'spotify','disney':'disney','google-ai-pro':'google-ai','microsoft-365-family':'ms365','nordpass-family':'nordpass','duolingo-super':'duolingo','quizlet-family':'quizlet','nintendo-switch-online':'nintendo'};
 if(coreMap[r[0]]){wPick(coreMap[r[0]]);return;}
+if(NO_SHARE.includes(r[0])){alert(r[1]+'은(는) 다른 사람과 나눌 수 없는 상품이라 등록할 수 없습니다.');return;}
 SHAREABLE_JS[r[0]]={name:r[1],max:Math.max(1,r[3]-1),total:r[5]||0,seat:r[5]?(r[5]/r[3]*1.15):0,same:r[4]===2};wPick(r[0]);
 if(!r[5]){document.getElementById('wsvcInfo').textContent=r[1]+' · 가격 확인 필요 — 가격 단계에서 요금제 총액을 직접 입력해주세요 · 최대 '+(r[3]-1)+'자리';}});
 
@@ -804,3 +834,159 @@ document.getElementById('checkoutModal').addEventListener('click',function(e){if
     return new Response(html, { headers: { "content-type": "text/html;charset=utf-8" } });
   }
 };
+
+// ============================================================================
+// 자격요건 비교 (2026-12-28 추가)
+// 상품별 공유 조건과 개인 요금입니다. 조건이나 가격이 바뀌면 이 표만 고치면 됩니다.
+// shareRule: extra 공식 추가 회원 | anyone 누구나 | friends 가족·친구 | unstated 공식 안내 없음
+//            family 가족만 | household 같은 집 | none 함께 쓰기 불가
+// price: "공식"은 공식 페이지, "비교 자료"는 비교 사이트나 판매점에서 확인한 금액 (2026-12-27 조사)
+// ============================================================================
+const RULES={
+ netflix:{name:"Netflix",shareRule:"extra",sameCountry:true,minAge:18,hostAdult:true,max:3,plan:"프리미엄 + 추가 회원 2명",total:46.97,extra:8.99,solo:[["광고형",9.99],["스탠다드",20.99],["프리미엄",28.99]],note:"요금은 최초 구매자가 냅니다. 광고형 요금제에는 추가 회원을 넣을 수 없습니다.",price:"공식",src:"https://help.netflix.com/en/node/123277"},
+ disney:{name:"Disney+",shareRule:"extra",sameCountry:true,minAge:18,hostAdult:true,max:2,plan:"프리미엄 + 추가 회원 1명",total:32.98,extra:7.99,solo:[["광고형",9.99],["스탠다드",17.99],["프리미엄",24.99]],note:"이미 Disney+를 구독 중이면 추가 회원이 될 수 없습니다.",price:"공식",src:"https://www.disneyplus.com/en-au/explore/articles/disney-plus-extra-member"},
+ duolingo:{name:"Duolingo Super",shareRule:"anyone",max:6,plan:"패밀리 (연 A$174.99)",total:14.58,solo:[["개인 연간",12.5],["개인 월간",23.49]],note:"가족, 친구, 이웃 누구나 초대할 수 있습니다.",price:"비교 자료",src:"https://blog.duolingo.com/plus-family-plan"},
+ quizlet:{name:"Quizlet",shareRule:"anyone",max:5,plan:"패밀리 (연 A$95.99)",total:8,solo:[["Plus 연간",4],["무제한 연간",5]],note:"사는 곳과 관계없이 참여할 수 있습니다. 이미 유료 구독 중이면 만료된 뒤에 참여할 수 있습니다.",price:"공식",src:"https://quizlet.com/upgrade"},
+ nordpass:{name:"NordPass",shareRule:"friends",max:6,usd:true,plan:"패밀리 1년 (행사가)",total:3.69,solo:[["프리미엄 1년",1.99]],note:"첫 결제 기간의 행사가이고 갱신하면 오릅니다.",price:"비교 자료",src:"https://nordpass.com/family-password-manager"},
+ "1password":{name:"1Password",shareRule:"friends",max:5,usd:true,plan:"패밀리 연간",total:5.99,solo:[["개인 연간",3.99]],note:"공식 페이지가 가족 또는 친구용으로 안내합니다.",price:"공식",src:"https://1password.com/pricing/personal"},
+ ms365:{name:"Microsoft 365",shareRule:"unstated",max:6,plan:"패밀리",total:18,solo:[["개인",16]],note:"가족의 범위가 공식 도움말에 적혀 있지 않습니다. AI 기능은 최초 구매자만 씁니다.",price:"공식",src:"https://support.microsoft.com/article/155c850a-65b6-4a1a-9b28-b84e16b07bfc"},
+ nintendo:{name:"Nintendo Switch Online",shareRule:"unstated",hostAdult:true,max:8,plan:"패밀리 (연 A$54.95)",total:4.58,solo:[["개인 연간",2.5],["개인 월간",5.95]],note:"나라가 달라도 가족 그룹에 넣을 수 있지만, 가족의 범위는 공식 도움말에 적혀 있지 않습니다.",price:"비교 자료",src:"https://nintendo.com/au/support/articles/how-do-nintendo-switch-online-family-memberships-work"},
+ "google-ai":{name:"Google AI Pro",shareRule:"family",sameCountry:true,hostAdult:true,yearLock:true,max:6,plan:"AI Pro 가족 공유",total:32.99,solo:[["AI Plus",7.99],["AI Pro",32.99]],note:"가족 그룹은 12개월에 한 번만 바꿀 수 있고, YouTube 가족 요금제와 같은 그룹을 씁니다.",price:"공식",src:"https://support.google.com/googleone/answer/9004015?hl=en"},
+ "apple-one":{name:"Apple One",shareRule:"family",sameCountry:true,hostAdult:true,max:6,plan:"가족",total:34.95,solo:[["개인",24.95]],note:"같은 집에 살 필요는 없지만 가족이어야 합니다.",price:"공식",src:"https://apple.com/au/family-sharing"},
+ youtube:{name:"YouTube Premium",shareRule:"household",sameCountry:true,hostAdult:true,yearLock:true,max:6,plan:"가족",total:39.99,solo:[["개인",16.99]],student:10.49,note:"집 와이파이 접속으로 같은 집인지 확인합니다.",price:"비교 자료",src:"https://support.google.com/youtubemusic/answer/7507349?hl=en"},
+ spotify:{name:"Spotify",shareRule:"household",sameCountry:true,yearLock:true,max:6,plan:"패밀리",total:27.99,solo:[["개인",15.99]],student:7.99,note:"주소 인증이 필요합니다. 둘이 쓰면 듀오 A$22.99도 있습니다.",price:"공식",src:"https://www.spotify.com/au/premium/"},
+ "hbo-max":{name:"HBO Max",shareRule:"household",anyRelation:true,max:null,plan:"스탠다드",total:15.99,solo:[["광고형",11.99],["스탠다드",15.99],["프리미엄",21.99]],note:"호주에는 추가 회원 상품이 없는 것으로 확인했습니다.",price:"비교 자료",src:"https://www.comparetv.com.au/streaming-account-sharing/"},
+ stan:{name:"Stan",shareRule:"none",solo:[["광고형",9.99],["스탠다드",17.99],["프리미엄",23.99]],note:"추가 회원 상품이 없습니다.",price:"비교 자료",src:"https://www.comparetv.com.au/streaming-account-sharing/"},
+ "amazon-prime":{name:"Amazon Prime",shareRule:"none",solo:[["월간",12.99],["연간",8.25]],note:"멤버십을 다른 사람에게 넘길 수 없습니다.",price:"비교 자료",src:"https://www.comparetv.com.au/streaming-account-sharing/"},
+ "chatgpt-plus":{name:"ChatGPT",shareRule:"none",solo:[["Go",13],["Plus",30]],note:"계정 공유가 금지됩니다.",price:"공식",src:"https://openai.com/en-GB/policies/row-terms-of-use/"},
+ "claude-pro":{name:"Claude",shareRule:"none",soloMinAge:18,solo:[["Pro",34]],note:"계정 공유와 재판매가 금지되고 만 18세부터 쓸 수 있습니다.",price:"비교 자료",src:"https://www.anthropic.com/legal/archive/1c3ea439-f9b9-435d-9180-3148ab923fbe"},
+ "canva-pro":{name:"Canva",shareRule:"none",solo:[["Pro",20]],note:"Pro는 한 사람만 쓸 수 있고 재판매가 금지됩니다.",price:"공식",src:"https://canva.com/policies/terms-of-use/"},
+ "adobe-photoshop":{name:"Adobe Creative Cloud",shareRule:"none",solo:[["Photography",30.99],["Photoshop",35.99],["Pro 첫해",84.99]],note:"개인 요금제는 한 사람용입니다.",price:"공식",src:"https://www.adobe.com/au/genuine/ic-as-o-v3-0-lp.html"},
+ "xbox-game-pass-ultimate":{name:"Xbox Game Pass",shareRule:"none",solo:[["Essential",12.95],["Premium",17.95],["Ultimate",25.95]],note:"확인한 호주 요금 자료에는 가족 요금제가 없습니다. 공식 공유 조건은 확인하지 못했습니다.",price:"비교 자료",src:"https://stevivor.com/features/xbox-game-pass-price-australia/"}
+};
+// 카탈로그에 다른 이름으로 들어 있는 같은 상품을 하나로 모읍니다.
+const CORE_ID={"youtube-premium":"youtube","spotify-family":"spotify","google-ai-pro":"google-ai","microsoft-365-family":"ms365","nordpass-family":"nordpass","duolingo-super":"duolingo","quizlet-family":"quizlet","nintendo-switch-online":"nintendo"};
+const RULE_ID={max:"hbo-max","prime-video":"amazon-prime","adobe-illustrator":"adobe-photoshop","adobe-after-effects":"adobe-photoshop","adobe-lightroom":"adobe-photoshop","adobe-indesign":"adobe-photoshop","adobe-xd":"adobe-photoshop","xbox-game-pass-core":"xbox-game-pass-ultimate"};
+const coreId=id=>Object.hasOwn(CORE_ID,id)?CORE_ID[id]:id;
+function ruleOf(id){const c=coreId(id);const k=Object.hasOwn(RULE_ID,c)?RULE_ID[c]:c;return Object.hasOwn(RULES,k)?RULES[k]:null;}
+const RULE_LABEL={extra:"공식 추가 회원",anyone:"누구나 참여",friends:"가족·친구용",unstated:"관계 조건 확인 필요",family:"가족만",household:"같은 집만",none:"함께 쓰기 불가"};
+
+// 최초 구매자(host)와 참여자(me)의 조건을 비교합니다. 서버와 화면이 같은 함수를 씁니다.
+// host:{country,age}  me:{country,age,relation:"stranger|friend|family",sameHome,movedGroup}
+// 결과 status: join 참여 가능 / check 확인 필요 / solo 개인 가입 안내
+function compareEligibility(p,host,me){
+  var no=[],ask=[],kind=p.shareRule;
+  if(kind==="none") no.push("다른 사람과 나눌 수 없는 상품입니다");
+  if(kind==="household"&&!me.sameHome) no.push("최초 구매자와 같은 집에 살아야 합니다");
+  if((kind==="family"||(kind==="household"&&!p.anyRelation))&&me.relation!=="family") no.push("최초 구매자와 가족이어야 합니다");
+  if(kind==="friends"&&me.relation==="stranger") ask.push("가족·친구용이라 모르는 사이도 되는지 불분명합니다");
+  if(kind==="unstated"&&me.relation!=="family") ask.push("가족이 아닌 사람도 되는지 공식 안내에 없습니다");
+  var homeUse=kind==="extra"&&me.sameHome;
+  if(kind!=="none"){
+    if(p.sameCountry&&host.country!==me.country) no.push("최초 구매자와 같은 나라에 살아야 합니다");
+    if(p.hostAdult&&host.age<18) no.push("최초 구매자가 만 18세 이상이어야 합니다");
+    if(p.minAge&&!homeUse&&me.age<p.minAge) no.push("추가 회원은 만 "+p.minAge+"세 이상이어야 합니다");
+    if(p.yearLock&&me.movedGroup) no.push("최근 12개월 안에 가족 그룹을 옮기면 참여할 수 없습니다");
+  }
+  return {status:no.length?"solo":ask.length?"check":"join",reasons:no.length?no:ask,homeUse:homeUse,soloBlocked:!!(p.soloMinAge&&me.age<p.soloMinAge)};
+}
+function cleanMe(m){
+  if(!m||typeof m!=="object") return null;
+  const age=Number(m.age);
+  if(!["AU","KR","ETC"].includes(m.country)||!["stranger","friend","family"].includes(m.relation)||!Number.isInteger(age)||age<1||age>120) return null;
+  return {country:m.country,relation:m.relation,age,sameHome:m.sameHome===true,movedGroup:m.movedGroup===true};
+}
+// 지금 참여하면 내는 금액. 상세 페이지 표시와 실제 주문이 모두 이 함수를 씁니다.
+function joinQuote(id,seat){
+  const pl=PLANS[id]; if(!pl) return null;
+  const joined=seat?Math.max(0,seat.seats_total-seat.seats_remaining):0;
+  const people=pl.flat?pl.maxPeople:Math.min(pl.maxPeople,joined+2);
+  return {people,amount:Math.round(perPerson(id,people)*100)/100};
+}
+const ruleMoney=(p,v)=>(p.usd?"US$":"A$")+v.toFixed(2);
+function soloCard(p){
+  if(!p) return "";
+  const list=(p.student?[["학생",p.student]]:[]).concat(p.solo).map(s=>`<li>${esc(s[0])} <b>${ruleMoney(p,s[1])}/월</b></li>`).join("");
+  return `<div class="card" id="solo"><h2>혼자 가입할 때</h2><p>공유 조건이 맞지 않아도 본인 이름으로 개인 요금제에 가입해 바로 쓸 수 있습니다.</p><ul>${list}</ul><p class="muted" style="font-size:13px">${esc(p.note)} 금액: ${esc(p.price)}, 2026년 12월 27일 확인. <a href="${esc(p.src)}" target="_blank" rel="noopener noreferrer">공유 조건 출처</a></p></div>`;
+}
+// 상세 페이지의 자격 확인 입력란. 입력값은 이 브라우저에만 기억합니다.
+const ELIG_FIELDS=`<div class="eligGrid"><label>내가 사는 나라<select id="eC"><option value="AU">호주</option><option value="KR">한국</option><option value="ETC">그 밖의 나라</option></select></label>
+<label>내 나이 (만)<input id="eA" type="number" min="1" max="120" inputmode="numeric" placeholder="예: 30"></label>
+<label>최초 구매자와의 관계<select id="eR"><option value="stranger">모르는 사이</option><option value="friend">친구·지인</option><option value="family">가족</option></select></label></div>
+<label class="eligChk"><input type="checkbox" id="eH"> 최초 구매자와 같은 집에 삽니다</label>
+<label class="eligChk"><input type="checkbox" id="eM"> 최근 12개월 안에 가족 그룹을 옮겼습니다</label>`;
+const ELIG_CSS=`.eligGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.eligGrid label{display:grid;gap:4px;font-size:14px}.eligGrid select,.eligGrid input{width:100%;height:46px;padding:0 12px;margin:0;border:1px solid #2a2f3d;border-radius:12px;background:#0f1117;color:#eef1f6;font-size:16px}.eligChk{display:flex;align-items:center;gap:10px;min-height:44px}.eligChk input{width:20px;height:20px;margin:0;flex:none}.verdict{border-radius:14px;padding:14px 16px;margin:12px 0;border:1px solid #2a2f3d}.verdict.join{background:#123128}.verdict.check{background:#3a2f12}.verdict.solo{background:#3a1c22}`;
+const ELIG_JS=()=>`var __name=__name||function(f){return f};${compareEligibility.toString()}
+function eligRead(){var g=function(i){return document.getElementById(i)};var a=parseInt(g('eA').value,10);return {country:g('eC').value,age:a>0?a:0,relation:g('eR').value,sameHome:g('eH').checked,movedGroup:g('eM').checked};}
+function eligSave(m){try{localStorage.setItem('sharemate_elig',JSON.stringify(m));}catch(e){}}
+function eligLoad(){try{var m=JSON.parse(localStorage.getItem('sharemate_elig')||'null');if(!m)return;var g=function(i){return document.getElementById(i)};if(m.country)g('eC').value=m.country;if(m.age)g('eA').value=m.age;if(m.relation)g('eR').value=m.relation;g('eH').checked=!!m.sameHome;g('eM').checked=!!m.movedGroup;}catch(e){}}
+function eligWatch(fn){['eC','eA','eR','eH','eM'].forEach(function(i){document.getElementById(i).addEventListener('input',fn);document.getElementById(i).addEventListener('change',fn);});}`;
+
+function checkPage(){
+  const data=Object.entries(RULES).map(([id,r])=>{
+    const link=PLANS[id]||CAT_MAP[id]?"/service/"+id:null;
+    const lo=PLANS[id]?Math.round(perPerson(id,PLANS[id].maxPeople)*100)/100:null;
+    const now=PLANS[id]?joinQuote(id,null).amount:null;
+    return {id,link,lo,now,flat:!!(PLANS[id]&&PLANS[id].flat),...r};
+  });
+  const page=`<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>내 조건으로 찾기 — ShareMate</title>
+<style>:root{--bg:#0f1117;--surface:#1a1d27;--text:#eef1f6;--muted:#9aa3b2;--line:#2a2f3d;--accent:#2fd39a}
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text);line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.topbar{background:#080a0f;text-align:center;padding:10px;font-size:13px;font-weight:600}main{max-width:1080px;margin:auto;padding:32px 16px 56px}
+h1{font-size:32px;margin:8px 0}h2{margin:34px 0 4px}h3{margin:0;font-size:19px}.muted{color:var(--muted)}a{color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px;margin:14px 0}
+.two{display:grid;grid-template-columns:1fr 2fr;gap:14px}.two .card{margin:0}.two h2{margin:0 0 12px;font-size:20px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.sum div{border-top:3px solid var(--accent);padding-top:8px}.sum b{display:block;font-size:32px;line-height:1.1}
+.item{display:grid;grid-template-columns:1.2fr 1.5fr 1.3fr;gap:8px 22px;padding:18px 0;border-top:1px solid var(--line)}.item p{margin:4px 0}.item small{color:var(--muted);display:block}
+.num{font-size:22px;font-weight:800}.why{font-weight:700}${ELIG_CSS}
+@media(max-width:760px){.two,.item{grid-template-columns:1fr}.sum b{font-size:26px}.sum{font-size:14px}}</style></head><body>
+<div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음</div><main>
+<p><a href="/">← ShareMate 홈</a></p><h1>내 조건으로 찾기</h1>
+<p class="muted">최초 구매자와 내 조건을 고르면 주요 구독 20개 중 함께 쓸 수 있는 상품과 혼자 가입할 상품을 나눠 보여 줍니다.</p>
+<div class="two"><div class="card"><h2>최초 구매자</h2><div class="eligGrid"><label>사는 나라<select id="hC"><option value="AU">호주</option><option value="KR">한국</option><option value="ETC">그 밖의 나라</option></select></label><label>나이 (만)<input id="hA" type="number" min="1" max="120" value="35" inputmode="numeric"></label></div></div>
+<div class="card"><h2>나</h2>${ELIG_FIELDS}</div></div>
+<div class="sum" aria-live="polite"><div><b id="n0">-</b>참여 가능</div><div><b id="n1">-</b>확인 필요</div><div><b id="n2">-</b>개인 가입</div></div>
+<div id="out"></div>
+<div class="card"><h2 style="margin-top:0">읽는 법</h2><ul><li>‘참여 가능’은 공식 초대가 가능하다는 뜻입니다. 자리를 돈 받고 팔아도 된다는 뜻은 아닙니다. 여러 서비스가 비상업적 이용만 허용합니다.</li><li>ShareMate 금액에는 수수료 15%가 들어 있습니다. Netflix는 모두 같은 금액을 냅니다. 다른 상품은 첫 참여자가 2명 기준 금액을 내고, 인원이 차면 최저 금액까지 내려갑니다.</li><li>연간 요금은 12로 나눈 월 금액입니다. US$ 금액은 환율에 따라 달라집니다.</li><li>‘비교 자료’ 금액은 비교 사이트나 판매점에서 확인했습니다. 2026년 12월 27일 조사.</li></ul></div>
+</main><script>
+var DATA=${JSON.stringify(data).replace(/</g,"\\u003c")};
+${ELIG_JS()}
+function m(p,v){return (p.usd?'US$':'A$')+v.toFixed(2);}
+var G=[['join','참여 가능','공식 초대 방식으로 함께 쓸 수 있습니다.'],['check','확인 필요','이 관계가 허용되는지 공식 안내만으로는 알 수 없습니다. 참여하기 전에 서비스 회사에 확인하세요.'],['solo','개인 가입','공유 조건이 맞지 않습니다. 본인 이름으로 개인 요금제에 가입하면 바로 쓸 수 있습니다.']];
+function share(p,r){
+ if(r.status==='solo')return '<p>함께 쓰기 불가</p>';
+ if(r.homeUse||!p.max)return '<p class="num">추가 요금 없음</p><small>같은 집이라 구매자의 계정에 포함됩니다.</small>';
+ var h='';
+ if(p.now)h+=p.usd?'':'<p class="num">'+m(p,p.now)+'</p><small>'+(p.flat?'참여 인원과 상관없이 모두 같은 금액':'첫 참여자 기준. 인원이 다 차면 최저 '+m(p,p.lo))+'</small>';
+ if(p.extra)h+='<small>공식 추가 회원 자리의 원가 '+m(p,p.extra)+'</small>';
+ else h+='<small>원가 '+m(p,p.total)+'을 '+p.max+'명이 나누면 '+m(p,p.total/p.max)+'</small>';
+ return h;}
+function render(){
+ var me=eligRead();eligSave(me);
+ var ha=parseInt(document.getElementById('hA').value,10)||0,host={country:document.getElementById('hC').value,age:ha};
+ var out=document.getElementById('out');
+ if(!me.age||!ha){out.innerHTML='<p class="card">나이를 입력하면 결과가 나옵니다.</p>';[0,1,2].forEach(function(i){document.getElementById('n'+i).textContent='-';});return;}
+ var rows=DATA.map(function(p){return {p:p,r:compareEligibility(p,host,me)};});
+ out.innerHTML=G.map(function(g,i){
+  var L=rows.filter(function(x){return x.r.status===g[0];});document.getElementById('n'+i).textContent=L.length+'개';
+  if(!L.length)return '';
+  return '<h2>'+g[1]+'</h2><p class="muted" style="margin:0 0 12px">'+g[2]+'</p>'+L.map(function(x){var p=x.p,r=x.r;
+   var solo=(p.student?[['학생',p.student]]:[]).concat(p.solo);
+   return '<div class="item"><div><h3>'+p.name+'</h3>'+(p.link?'<p><a href="'+p.link+'">'+(r.status==='solo'?'상세 보기':'상세 보기 · 참여하기')+'</a></p>':'')+'<small><a href="'+p.src+'" target="_blank" rel="noopener noreferrer">공유 조건 출처</a></small></div><div><small>함께 쓸 때, 월</small>'+share(p,r)+(r.reasons.length?'<p class="why">'+r.reasons.join('. ')+'.</p>':'')+'<p class="muted" style="font-size:14px">'+p.note+'</p></div><div><small>혼자 가입할 때, 월</small>'+(r.soloBlocked?'<p>나이 조건 때문에 가입할 수 없습니다.</p>':solo.map(function(s){return '<p>'+s[0]+' <b>'+m(p,s[1])+'</b></p>';}).join(''))+'<small>금액: '+p.price+'</small></div></div>';}).join('');}).join('');}
+eligLoad();eligWatch(render);['hC','hA'].forEach(function(i){document.getElementById(i).addEventListener('input',render);});render();
+</`+`script></body></html>`;
+  return new Response(page,{headers:{"content-type":"text/html;charset=utf-8"}});
+}
+
+// 상세 페이지에서 자격 확인 결과를 보여 주고 결제 버튼을 막거나 엽니다.
+function eligPageJs(rule,hostCountry){
+  const p={shareRule:rule.shareRule,sameCountry:rule.sameCountry,minAge:rule.minAge,hostAdult:rule.hostAdult,yearLock:rule.yearLock,anyRelation:rule.anyRelation};
+  return `var RULE=${JSON.stringify(p)},HOST={country:${JSON.stringify(hostCountry||"AU").replace(/</g,"\\u003c")},age:18};
+function eligMe(){return eligRead();}
+function eligOk(){var me=eligRead();return me.age>0&&compareEligibility(RULE,HOST,me).status!=='solo';}
+function eligShow(){var me=eligRead(),el=document.getElementById('verdict');eligSave(me);
+if(!me.age){el.className='verdict';el.textContent='나이를 입력하면 참여할 수 있는지 알려 드립니다.';return;}
+var r=compareEligibility(RULE,HOST,me);el.className='verdict '+r.status;
+el.innerHTML=r.status==='join'?'<b>참여 가능</b><br>공유 조건에 맞습니다.':r.status==='check'?'<b>확인 필요</b><br>'+r.reasons.join('. ')+'. 참여하기 전에 서비스 회사에 확인하세요.':'<b>함께 쓸 수 없습니다</b><br>'+r.reasons.join('. ')+'. <a href="#solo">개인 요금제 보기</a>';}
+eligLoad();eligWatch(eligShow);eligShow();`;
+}

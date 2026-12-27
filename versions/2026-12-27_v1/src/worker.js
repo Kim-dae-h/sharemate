@@ -69,11 +69,14 @@ export default {
       const saving = (origNum && seatNum && origNum>seatNum) ? "월 A$"+(origNum-seatNum).toFixed(2)+" · 연 A$"+((origNum-seatNum)*12).toFixed(2)+" 절약" : "원래 요금보다 저렴하게 이용";
       const logo = d.domain ? `<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(s.name)} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(s.name.charAt(0))}</span></span>` : "";
       const seatBadge = remaining>0 ? `<span class="seatBadge">${instant?"즉시 접근 · ":""}남은 자리 ${remaining}개</span>` : `<span class="seatBadge wait">대기 신청</span>`;
+      const heart = '<button class="heart" aria-label="찜하기" onclick="event.stopPropagation();this.classList.toggle(\'on\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.5 12.6L12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4z"/></svg></button>';
       return `<article class="card svc" data-cat="${esc(s.category)}" data-name="${esc(s.name.toLowerCase())}" onclick="toggleDetail(this)">
-        <div class="svcHead">${logo}<div><h3>${esc(s.name)}</h3><div class="cat">${catIcon(s.category)} ${esc(s.category)}</div></div></div>
-        <div class="price">${esc(s.seat_price)}<span>/월</span></div>
-        <div class="off">${esc(s.discount_rate || "할인률 —")}</div>
+        <div class="svcTop">${logo}${heart}</div>
+        <h3>${esc(s.name)}</h3>
+        <div class="cat">${catIcon(s.category)} ${esc(s.category)} · 미리보기</div>
+        <div class="price">${esc(s.seat_price)}<span> /월</span>${s.discount_rate?`<span class="off">${esc(s.discount_rate)}</span>`:''}</div>
         <div class="hostMeta"><span class="hostName">${esc(hostName)}</span>${isDemo?'<span class="demoTag">테스트 데이터</span>':''}${seatBadge}</div>
+        <button class="detailBtn" onclick="event.stopPropagation();toggleDetail(this.closest('.svc'))">${remaining>0?`잔여 ${remaining}자리 · 자세히 보기`:'자세히 보기'} <span aria-hidden="true">→</span></button>
         <div class="detail" hidden>
           <div class="sec"><h4>주최자 정보</h4>
             <p><b>${esc(hostName)}</b> <span class="verify">인증 주최자</span>${isDemo?' <span class="demoTag">테스트 데이터</span>':''}</p>
@@ -102,44 +105,60 @@ export default {
     const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ShareMate — 호주 구독 공유</title>
 <style>
-:root{--bg:#ffffff;--surface:#ffffff;--text:#14141f;--muted:#6b7280;--line:#e7e7ef;--dark:#0f0f1a;--dark-text:#f5f5fa;--accent:#6c3ce9;--accent-soft:#efe9ff}
-html[data-theme="dark"]{--bg:#0f0f1a;--surface:#17172a;--text:#f5f5fa;--muted:#a1a1b5;--line:#2a2a44;--dark:#ffffff;--dark-text:#14141f;--accent:#9b7bff;--accent-soft:#26204a}
+:root{--bg:#fbfcfb;--surface:#ffffff;--text:#14201c;--muted:#6f7d78;--line:#e6ede9;--dark:#0f1f1a;--dark-text:#f2faf6;--accent:#0a7d5c;--accent-soft:#e2f4ec;--mint1:#dff5e9;--mint2:#bdeeda;--shadow:0 6px 24px rgba(20,60,45,.07)}
+html[data-theme="dark"]{--bg:#0c1512;--surface:#16211d;--text:#eef7f2;--muted:#9db3aa;--line:#26362f;--dark:#e8f6ef;--dark-text:#10201a;--accent:#2fd39a;--accent-soft:#173a2e;--mint1:#143128;--mint2:#0f2a22;--shadow:0 6px 24px rgba(0,0,0,.35)}
 *{box-sizing:border-box}
 body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--text);line-height:1.55}
 .topbar{position:sticky;top:0;z-index:20;background:var(--dark);color:var(--dark-text);text-align:center;padding:10px 14px;font-size:13px;font-weight:600}
-header{background:var(--dark);color:var(--dark-text);padding:26px 20px 20px}
+header{background:var(--bg);color:var(--text);padding:22px 20px 8px}
 .hwrap{max-width:1080px;margin:auto;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.logo{font-size:28px;font-weight:800;letter-spacing:-.5px}.logo small{display:block;font-size:12px;font-weight:500;opacity:.65;margin-top:2px}
-#themeBtn{background:transparent;color:var(--dark-text);border:1.5px solid currentColor;border-radius:999px;padding:8px 16px;cursor:pointer;font-weight:700;font-size:14px}
+.logo{font-size:26px;font-weight:800;letter-spacing:-.5px;color:var(--accent)}.logo small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:2px}
+#themeBtn{background:var(--surface);color:var(--text);border:1.5px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer;font-weight:700;font-size:14px}
 nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px auto 0;max-width:1080px}
-nav button{border:1.5px solid rgba(128,128,160,.45);background:transparent;color:var(--dark-text);border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:600}
-nav button.on{background:var(--dark-text);color:var(--dark);border-color:var(--dark-text)}
+nav button{border:1.5px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:600}
+nav button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
 main{max-width:1080px;margin:auto;padding:32px 16px 48px}
-.card{background:var(--surface);border-radius:20px;border:1px solid var(--line);padding:24px}
-.hero{background:var(--dark);color:var(--dark-text);border-radius:24px;padding:48px 36px;margin:28px 0}
-.hero h1{margin:0 0 10px;font-size:40px;letter-spacing:-1px}.hero p{opacity:.75;margin:0 0 24px;max-width:560px}
+.card{background:var(--surface);border-radius:22px;border:1px solid var(--line);padding:24px;box-shadow:var(--shadow)}
+.hero{position:relative;overflow:hidden;background:linear-gradient(120deg,var(--mint1),var(--mint2));color:var(--text);border-radius:28px;padding:52px 44px;margin:28px 0;display:flex;gap:24px;align-items:center}
+.heroText{position:relative;z-index:2;max-width:620px}
+.heroArt{position:relative;flex:1;min-width:180px;height:220px}
+.disc{position:absolute;right:10px;top:10px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,#2b2b33 0 58%,#17171d 59% 100%);box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.discHole{position:absolute;right:82px;top:82px;width:56px;height:56px;border-radius:50%;background:var(--mint2);border:10px solid #f5b921}
+.floatIcon{position:absolute;display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:16px;color:#fff;font-size:24px;box-shadow:0 10px 24px rgba(0,0,0,.18)}
+.fi1{right:170px;top:6px;background:#7c4dff}.fi2{right:196px;bottom:18px;background:#12b981}.fi3{right:0;bottom:2px;background:#f5b921}
+.searchBar{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:999px;padding:6px 6px 6px 18px;max-width:520px;box-shadow:var(--shadow)}
+.searchBar svg{width:20px;height:20px;color:var(--muted);flex:none}
+.searchBar input{border:0;margin:0;padding:10px 0;background:transparent}
+.searchBar input:focus{outline:none}
+.searchBar button{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:20px;cursor:pointer}
+.hero h1{margin:0 0 12px;font-size:44px;line-height:1.15;letter-spacing:-1.5px}.hero p{color:var(--muted);margin:0 0 24px;max-width:560px}
 .btn{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;cursor:pointer;font-size:15px}
-.hero .btn{background:var(--dark-text);color:var(--dark)}
-.btn.sub{background:transparent;color:var(--dark-text);border:1.5px solid currentColor}
+.hero .btn{background:var(--accent);color:#fff}
+.btn.sub{background:transparent;color:var(--text);border:1.5px solid var(--line)}
 .btn.ghost{background:var(--accent-soft);color:var(--accent)}
 input,select,textarea{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin:6px 0 12px;font-size:15px;background:var(--surface);color:var(--text)}
-.hero input{background:transparent;color:var(--dark-text);border-color:rgba(128,128,160,.5)}
-.hero input::placeholder{color:inherit;opacity:.55}
+.hero input::placeholder{color:var(--muted)}
 .row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 22px}
-.filters button{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:600;font-size:14px}
+.filters button{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:10px 18px;cursor:pointer;font-weight:600;font-size:14px;box-shadow:var(--shadow)}
 .filters button svg{width:18px;height:18px}
 .filters button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
-.svc{cursor:pointer;transition:transform .15s,box-shadow .15s}
-.svc:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(15,15,26,.14)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px}
+.count{color:var(--accent);font-size:20px}
+.svc{cursor:pointer;transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column}
+.svcTop{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+.heart{background:none;border:0;cursor:pointer;color:var(--muted);padding:4px}.heart svg{width:22px;height:22px;display:block}
+.heart.on{color:#e0245e}.heart.on svg{fill:#e0245e}
+.detailBtn{margin-top:auto;width:100%;border:0;border-radius:14px;background:var(--accent-soft);color:var(--text);font-weight:700;font-size:14px;padding:13px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.detailBtn:hover{background:var(--accent);color:#fff}
+.svc:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(20,60,45,.14)}
 .cat{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px}
 .catIcon{display:inline-flex}.catIcon svg{width:16px;height:16px}
 .svc h3{margin:0 0 2px;font-size:18px}
-.price{font-size:28px;font-weight:800;margin-top:16px;letter-spacing:-.5px}.price span{font-size:13px;color:var(--muted);font-weight:500}
-.off{display:inline-block;background:var(--dark);color:var(--dark-text);font-weight:800;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:13px}
+.price{font-size:26px;font-weight:800;margin:14px 0 4px;letter-spacing:-.5px;display:flex;align-items:center;gap:8px}.price span{font-size:13px;color:var(--muted);font-weight:500}
+.off{display:inline-block;background:var(--accent-soft);color:var(--accent);font-weight:800;padding:3px 10px;border-radius:999px;font-size:12px}
 .detail{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:14px}.detail p{margin:6px 0}
-details{background:var(--surface);border-radius:20px;border:1px solid var(--line);padding:20px 24px;margin:16px 0}
+details{background:var(--surface);border-radius:22px;border:1px solid var(--line);padding:20px 24px;margin:16px 0;box-shadow:var(--shadow)}
 summary{font-weight:800;cursor:pointer;font-size:17px}
 table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:9px;text-align:left}
 footer{background:var(--dark);color:var(--dark-text);font-size:13px;padding:36px 20px;line-height:1.7}
@@ -147,8 +166,8 @@ footer .fwrap{max-width:1080px;margin:auto;opacity:.85}
 h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--muted)}
 .svcHead{display:flex;gap:14px;align-items:center}
 .logoWrap{display:inline-flex;flex:none}
-.svcLogo{width:48px;height:48px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--line);padding:5px}
-.logoFallback{width:48px;height:48px;border-radius:14px;background:var(--dark);color:var(--dark-text);font-weight:800;font-size:20px;align-items:center;justify-content:center}
+.svcLogo{width:52px;height:52px;border-radius:16px;object-fit:contain;background:#fff;border:1px solid var(--line);padding:7px;box-shadow:var(--shadow)}
+.logoFallback{width:52px;height:52px;border-radius:16px;background:var(--accent);color:#fff;font-weight:800;font-size:20px;align-items:center;justify-content:center}
 .btn.official{display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:transparent;color:var(--text);border:2px solid var(--text)}
 .btn.official .svcLogo{width:24px;height:24px;border-radius:6px;border:0;padding:0}
 .btn.official .logoFallback{width:24px;height:24px;border-radius:6px;font-size:13px}
@@ -164,7 +183,7 @@ h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--mute
 .verify{background:#0a7d42;color:#fff;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800}
 .payAmt{font-size:26px;font-weight:800;margin:2px 0}.payAmt span{font-size:13px;color:var(--muted);font-weight:500}
 .detail .btn{text-decoration:none;text-align:center}
-@media(max-width:640px){.hero{padding:36px 22px}.hero h1{font-size:30px}}
+@media(max-width:760px){.heroArt{display:none}.hero{padding:36px 24px}.hero h1{font-size:32px}}
 </style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음 / 표시 가격은 예시이며 카드 청구는 이뤄지지 않습니다</div>
 <header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button id="themeBtn" onclick="toggleTheme()">다크 모드</button></div>
@@ -179,16 +198,18 @@ h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--mute
     <button class="btn" onclick="startTest()">테스트 시작하기</button>
     <p class="muted" id="tmsg"></p></div>
 
-  <div class="hero"><h1>구독료, 나눠 내세요</h1>
-    <p>주최자가 먼저 구매한 구독의 빈자리를 나누고, 참여자는 수수료 포함 가격으로 공식 초대를 받습니다.</p>
-    <div class="row" style="max-width:460px">
+  <div class="hero"><div class="heroText"><h1>함께 쓰는 구독,<br>가볍게 시작하세요.</h1>
+    <p>관심 있는 서비스를 찾고 월 구독료를 비교해 보세요. 주최자가 먼저 구매한 구독의 빈자리를 나누고, 참여자는 수수료 포함 가격으로 공식 초대를 받습니다.</p>
+    <div class="searchBar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="어떤 구독을 찾으세요?" oninput="filterSvc()"><button aria-label="검색" onclick="document.getElementById('services').scrollIntoView({behavior:'smooth'})">→</button></div>
+    <div class="row" style="max-width:460px;margin-top:18px">
       <button class="btn" onclick="document.getElementById('services').scrollIntoView({behavior:'smooth'})">자리 참여하기</button>
       <button class="btn sub" onclick="document.getElementById('host').scrollIntoView({behavior:'smooth'})">내 구독 나누기</button>
-    </div>
-    <input id="q" placeholder="서비스 검색 (예: Netflix)" oninput="filterSvc()" style="margin-top:16px;max-width:460px">
+    </div></div>
+    <div class="heroArt" aria-hidden="true"><div class="disc"></div><div class="discHole"></div><span class="floatIcon fi1">▶</span><span class="floatIcon fi2">♪</span><span class="floatIcon fi3">✦</span></div>
   </div>
 
-  <h2 id="services">나눠 낼 수 있는 구독</h2>
+  <h2 id="services">구독 둘러보기 <span class="count" id="svcCount">${services.length}</span></h2>
+  <p class="muted" style="margin-top:0">나눠 낼 수 있는 구독 · 카드를 누르면 주최자·금액·혜택·제약사항을 자세히 볼 수 있어요.</p>
   <div class="filters" id="filters"></div>
   <div class="grid" id="grid">${cards || '<p class="muted">서비스 데이터를 불러오지 못했습니다.</p>'}</div>
 

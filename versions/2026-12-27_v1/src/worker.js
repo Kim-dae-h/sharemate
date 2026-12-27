@@ -212,12 +212,13 @@ export default {
         </div></article>`;
     }).join("");
 
-    const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+    const html = `<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ShareMate — 호주 구독 공유</title>
 <style>
 :root{--bg:#fbfcfb;--surface:#ffffff;--text:#14201c;--muted:#6f7d78;--line:#e6ede9;--dark:#0f1f1a;--dark-text:#f2faf6;--accent:#0a7d5c;--accent-soft:#e2f4ec;--mint1:#dff5e9;--mint2:#bdeeda;--shadow:0 6px 24px rgba(20,60,45,.07)}
-html[data-theme="dark"]{--bg:#0c1512;--surface:#16211d;--text:#eef7f2;--muted:#9db3aa;--line:#26362f;--dark:#e8f6ef;--dark-text:#10201a;--accent:#2fd39a;--accent-soft:#173a2e;--mint1:#143128;--mint2:#0f2a22;--shadow:0 6px 24px rgba(0,0,0,.35)}
+html[data-theme="dark"]{--bg:#0f1117;--surface:#1a1d27;--text:#eef1f6;--muted:#9aa3b2;--line:#2a2f3d;--dark:#080a0f;--dark-text:#eef1f6;--accent:#2fd39a;--accent-soft:#123128;--mint1:#16202b;--mint2:#10241d;--shadow:0 8px 28px rgba(0,0,0,.45)}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--text);line-height:1.55}
 .topbar{position:sticky;top:0;z-index:20;background:var(--dark);color:var(--dark-text);text-align:center;padding:10px 14px;font-size:13px;font-weight:600}
 header{background:var(--bg);color:var(--text);padding:22px 20px 8px}
@@ -315,7 +316,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
 @media(max-width:760px){.wizard{grid-template-columns:1fr}.wizSteps{padding:18px}.heroArt{display:none}.hero{padding:36px 24px}.hero h1{font-size:32px}}
 </style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음 / 표시 가격은 예시이며 카드 청구는 이뤄지지 않습니다</div>
-<header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button id="themeBtn" onclick="toggleTheme()">다크 모드</button></div>
+<header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button id="themeBtn" onclick="toggleTheme()">라이트 모드</button></div>
 <nav id="tabs">
 <button class="on" data-tab="home">홈·상품</button><button data-tab="check">테스트 체크리스트</button>
 <button data-tab="dash">내 대시보드</button><button data-tab="noti">알림함</button><button data-tab="admin">관리자</button>
@@ -465,11 +466,11 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
     <div class="r"><span>월 금액 (수수료 포함 · 약정 없음)</span><b id="coAmt"></b></div>
     <div class="save">혜택: 원래 요금보다 저렴 · 본인 계정 사용 · 비밀번호 공유 없음 · 해지 시 당월분만 부담</div>
   </div>
-  <label>이름</label><input id="coName" placeholder="이름">
-  <label>이메일</label><input id="coEmail" type="email" placeholder="you@example.com">
-  <label><input type="checkbox" id="coTerms" style="width:auto"> 제약사항 확인: 주소 조건·초대 방식·24시간 신고 환불·비밀번호 공유 금지를 확인했습니다</label>
+  <label>이름</label><input id="coName" placeholder="이름" oninput="coValidate()">
+  <label>이메일</label><input id="coEmail" type="email" placeholder="you@example.com" oninput="coValidate()">
+  <label><input type="checkbox" id="coTerms" style="width:auto" onchange="coValidate()"> 제약사항 확인: 주소 조건·초대 방식·24시간 신고 환불·비밀번호 공유 금지를 확인했습니다</label>
   <p class="muted" style="font-size:13px">테스트 결제 · 실제 카드 청구 없음 (Stripe 연결 시 실제 결제 페이지로 이동합니다)</p>
-  <button class="btn" id="coPay" style="width:100%;background:#12b981" onclick="payCheckout()">결제하기</button>
+  <button class="btn" id="coPay" disabled style="width:100%;background:#12b981;opacity:.45" onclick="payCheckout()">결제하기</button>
   <div id="coResult" style="margin-top:16px"></div>
 </div></div>
 <footer><div class="fwrap">ShareMate는 런칭 전 테스트 모델입니다. 실제 결제·실제 계정 공유는 이뤄지지 않으며, 표시 가격은 예시입니다. 각 서비스 이름은 설명 목적이며 해당 회사와 제휴 관계가 아닙니다. 비밀번호 공유, 주소 위장, 해외 저가권 우회 구매·재판매는 허용하지 않습니다.</div></footer>
@@ -494,9 +495,9 @@ const base=t/(s+1),pay=base*1.15;
 document.getElementById('hcalc').innerHTML='자리당 기본가 <b>'+money(base)+'</b> · 참여자 결제액(수수료 15% 포함) <b>'+money(pay)+'</b> · 내 정산(자리당) <b>'+money(base)+'</b> · 전체 자리 정산 <b>'+money(base*s)+'</b>';}
 function calcSave(){const a=parseFloat(document.getElementById('calone').value)||0,s=parseFloat(document.getElementById('cseat').value)||0;
 document.getElementById('csave').innerHTML='월 <b>'+money(Math.max(0,a-s))+'</b> · 연 <b>'+money(Math.max(0,(a-s)*12))+'</b> 절약';}
-function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('sharemate_theme',t);document.getElementById('themeBtn').textContent=t==='dark'?'라이트 모드':'다크 모드';}
+function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('sharemate_theme_v2',t);document.getElementById('themeBtn').textContent=t==='dark'?'라이트 모드':'다크 모드';}
 function toggleTheme(){applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');}
-applyTheme(localStorage.getItem('sharemate_theme')||'light');
+applyTheme(localStorage.getItem('sharemate_theme_v2')||'dark');
 calcSave();
 
 // ---- 주최자 등록 마법사 ----
@@ -545,12 +546,13 @@ async function wSubmit(){
 wRenderSvc();wShow();
 // ---- 참여자 결제 (ShareMate 안) ----
 let coSvcId=null;
-function openCheckout(id,name,price,host,remain){coSvcId=id;
+function coValidate(){const ok=document.getElementById('coName').value.trim()&&document.getElementById('coEmail').value.includes('@')&&document.getElementById('coTerms').checked;const b=document.getElementById('coPay');b.disabled=!ok;b.style.opacity=ok?'1':'.45';}
+function openCheckout(id,name,price,host,remain){if(!id||!name||!price||!host){alert('먼저 서비스 카드를 눌러 상세를 확인해주세요.');return;}coSvcId=id;
 document.getElementById('coSvc').textContent=name;document.getElementById('coHost').textContent=host;
 document.getElementById('coRemain').textContent=remain>0?remain+'개':'대기 신청';
 document.getElementById('coAmt').textContent=price+'/월';document.getElementById('coResult').innerHTML='';
 try{const t=JSON.parse(localStorage.getItem('sharemate_test')||'null');if(t){document.getElementById('coName').value=t.name||'';document.getElementById('coEmail').value=t.email||'';}}catch(e){}
-document.getElementById('checkoutModal').hidden=false;}
+document.getElementById('checkoutModal').hidden=false;coValidate();}
 function closeCheckout(){document.getElementById('checkoutModal').hidden=true;}
 async function payCheckout(){
   const email=document.getElementById('coEmail').value.trim(),out=document.getElementById('coResult');

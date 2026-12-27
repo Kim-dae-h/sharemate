@@ -540,6 +540,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
   <div class="hero"><div class="heroText"><h1>함께 쓰는 구독,<br>가볍게 시작하세요.</h1>
     <p>관심 있는 서비스를 찾고 월 구독료를 비교해 보세요. 주최자가 먼저 구매한 구독의 빈자리를 나누고, 참여자는 수수료 포함 가격으로 공식 초대를 받습니다.</p>
     <div class="searchBar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="어떤 구독을 찾으세요?" ><button type="button" aria-label="검색" data-action="scroll" data-target="services">→</button></div>
+    <p class="muted" id="qInfo" aria-live="polite" style="font-size:13px;margin:8px 0 0"></p>
     <div class="row" style="max-width:460px;margin-top:18px">
       <button type="button" class="btn" data-action="scroll" data-target="services">자리 참여하기</button>
       <button type="button" class="btn sub" data-action="scroll" data-target="host">내 구독 나누기</button>
@@ -552,6 +553,7 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
   <h2 id="services">주요 플랫폼 <span class="count">추천 고정</span></h2>
   <p class="muted" style="margin-top:0">가장 많이 찾는 플랫폼부터 보여줍니다. 최대 인원까지 공유할 때 1인당 금액과 혼자 대비 절약을 표시하고, 카드를 누르면 새 탭에서 상세를 볼 수 있어요.</p>
   <div class="grid" id="grid">${cards || '<p class="muted">서비스 데이터를 불러오지 못했습니다.</p>'}${mainExtraCards}</div>
+  <div id="qMore" style="margin-top:16px" hidden></div>
 
   <h2 id="categories">카테고리별 보기 <span class="count">${CATALOG.length.toLocaleString()}개</span></h2>
   <p class="muted" style="margin-top:0">카테고리를 누르면 그 카테고리의 전체 목록을 볼 수 있어요.</p>
@@ -690,11 +692,31 @@ html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
 </div></div>
 <footer><div class="fwrap">ShareMate는 런칭 전 테스트 모델입니다. 실제 결제·실제 계정 공유는 이뤄지지 않으며, 표시 가격은 예시입니다. 각 서비스 이름은 설명 목적이며 해당 회사와 제휴 관계가 아닙니다. 비밀번호 공유, 주소 위장, 해외 저가권 우회 구매·재판매는 허용하지 않습니다.</div></footer>
 <script>
-const ICONS=${JSON.stringify(ICONS)};const cats=["전체","스트리밍","음악","영상·음악","AI·업무","업무","보안","학습","게임"];let curCat="전체";
-var _f=document.getElementById('filters');if(_f)_f.innerHTML=cats.map(c=>'<button type="button" data-action="cat" data-c="'+c+'" class="'+(c==='전체'?'on':'')+'">'+(ICONS[c]||'')+c+'</button>').join('');
-function setCat(b){curCat=b.dataset.c;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));filterSvc();}
-function filterSvc(){const q=(document.getElementById('q').value||'').toLowerCase();
-document.querySelectorAll('.svc').forEach(el=>{const ok=(curCat==='전체'||el.dataset.cat===curCat)&&el.dataset.name.includes(q);el.style.display=ok?'':'none';});}
+const ICONS=${JSON.stringify(ICONS)};
+// 첫 화면 검색: 추천 카드를 거르고, 카드에 없는 상품은 전체 카탈로그에서 찾아 아래에 보여 준다.
+const SEARCH_ALIAS={"디즈니플러스":"disney","디즈니":"disney","넷플릭스":"netflix","유튜브":"youtube","유투브":"youtube","스포티파이":"spotify","마이크로소프트":"microsoft","오피스":"microsoft365","노드패스":"nordpass","듀오링고":"duolingo","퀴즐렛":"quizlet","닌텐도":"nintendo","구글":"google","제미나이":"googleai","챗지피티":"chatgpt","지피티":"gpt","클로드":"claude","캔바":"canva","어도비":"adobe","포토샵":"photoshop","엑스박스":"xbox","플레이스테이션":"playstation","플스":"playstation","애플뮤직":"applemusic","애플":"apple","아마존":"amazon","프라임":"prime","노션":"notion","피그마":"figma","원패스워드":"1password","스탠":"stan"};
+const HOME_ID=${JSON.stringify(CORE_ID)};const HOME_CAT=${JSON.stringify(CAT_CATS.map((_,i)=>catOfOld(i)))};
+// 조건 비교에는 있지만 카탈로그에는 없는 상품. 상세 페이지가 없어 조건 비교로 연결한다.
+const CHECK_ONLY=${JSON.stringify(Object.keys(RULES).filter(id=>!CATALOG.some(r=>r[0]===id||coreId(r[0])===id)).map(id=>[id,RULES[id].name]))};
+function searchKey(t){return String(t).normalize('NFC').toLowerCase().replace(/[^0-9a-z가-힣]/g,'');}
+function searchWords(q){const out=[q];let t=q;
+for(const k in SEARCH_ALIAS){t=t.split(k).join(SEARCH_ALIAS[k]);if(q.length>1&&k.startsWith(q))out.push(SEARCH_ALIAS[k]);}
+out.push(t);return out;}
+function filterSvc(){const raw=document.getElementById('q').value.trim(),key=searchKey(raw),words=searchWords(key);
+const hit=(name,cat)=>!raw||(!!key&&(words.some(w=>searchKey(name).includes(w))||(/[가-힣]/.test(key)&&searchKey(cat).includes(key))));
+const onHome=new Set();let shown=0;
+document.querySelectorAll('#grid .svc').forEach(el=>{const link=el.querySelector('a.detailBtn');if(link)onHome.add(link.getAttribute('href').split('/').pop());
+const ok=hit(el.querySelector('h3').textContent,el.querySelector('.cat').textContent);el.style.display=ok?'':'none';if(ok)shown++;});
+const more=document.getElementById('qMore'),info=document.getElementById('qInfo');more.textContent='';
+if(!raw){info.textContent='';more.hidden=true;return;}
+const rest=CATALOG_JS.filter(r=>!onHome.has(HOME_ID[r[0]]||r[0])&&hit(r[1],HOME_CAT[r[2]]));
+CHECK_ONLY.forEach(r=>{if(!onHome.has(r[0])&&hit(r[1],''))rest.push([null,r[1]]);});
+const first=r=>words.some(w=>searchKey(r[1]).startsWith(w))?0:1;rest.sort((a,b)=>first(a)-first(b));
+const total=shown+rest.length;info.textContent=total?'검색 결과 '+total+'개 · 화살표나 Enter를 누르면 결과로 이동합니다.':'검색 결과가 없습니다. 다른 이름으로 찾아보세요.';
+more.hidden=false;const p=document.createElement('p');p.className='muted';
+p.textContent=!total?'검색 결과가 없습니다. 아래 카테고리에서 찾아보세요.':!rest.length?'':rest.length>12?'그 밖의 상품 '+rest.length+'개 중 12개입니다. 이름을 더 입력하면 좁혀집니다.':'그 밖의 상품 '+rest.length+'개';
+if(p.textContent)more.append(p);
+rest.slice(0,12).forEach(r=>{const a=document.createElement('a');a.className='btn sub';a.href=r[0]?'/service/'+encodeURIComponent(r[0]):'/check';a.target='_blank';a.rel='noopener noreferrer';a.style.cssText='display:inline-block;text-decoration:none;margin:0 8px 8px 0';a.textContent=r[1]+' · '+(r[0]?HOME_CAT[r[2]]:'내 조건으로 찾기');more.append(a);});}
 function toggleDetail(el){const d=el.querySelector('.detail');d.hidden=!d.hidden;}
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{
 document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
@@ -796,7 +818,6 @@ document.addEventListener('click',function(e){
   if(a==='detailBtn'){e.stopPropagation();toggleDetail(el.closest('.svc'));return;}
   if(a==='heart'){e.stopPropagation();el.classList.toggle('on');return;}
   if(a==='checkout'){e.stopPropagation();openCheckout(el.dataset.id,el.dataset.name,el.dataset.price,el.dataset.host,parseInt(el.dataset.remain)||0);return;}
-  if(a==='cat'){setCat(el);return;}
   if(a==='theme'){toggleTheme();return;}
   if(a==='startTest'){startTest();return;}
   if(a==='scroll'){var t=document.getElementById(el.dataset.target);if(t)t.scrollIntoView({behavior:'smooth'});return;}
@@ -815,6 +836,7 @@ document.addEventListener('click',function(e){
 ['coName','coEmail'].forEach(function(id){document.getElementById(id).addEventListener('input',coValidate);});
 document.getElementById('coTerms').addEventListener('change',coValidate);
 document.getElementById('q').addEventListener('input',filterSvc);
+document.getElementById('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing){e.preventDefault();document.getElementById('services').scrollIntoView({behavior:'smooth'});}});
 ['wtotal','wseatPrice'].forEach(function(id){document.getElementById(id).addEventListener('input',wCalc);});
 ['calone','cseat'].forEach(function(id){document.getElementById(id).addEventListener('input',calcSave);});
 

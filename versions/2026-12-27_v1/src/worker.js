@@ -42,9 +42,119 @@ const DEMO_SEATS = {
   nintendo:{host:"Emma W.",remaining:5,total:7,instant:true}
 };
 const num = v => { const m=String(v||"").match(/[0-9]+(\.[0-9]+)?/); return m?parseFloat(m[0]):null; };
+// 여러 명이 공유 가능한 시작 10개 서비스만 주최자 등록 가능
+const SHAREABLE = {
+  netflix:{max:2,total:28.99,seat:9.93}, youtube:{max:5,total:39.99,seat:6.24,sameHousehold:true},
+  spotify:{max:5,total:27.99,seat:7.14,sameHousehold:true}, disney:{max:1,total:24.99,seat:7.49},
+  "google-ai":{max:5,total:32.99,seat:8.04}, ms365:{max:5,total:18,seat:4.72},
+  nordpass:{max:5,total:15,seat:3.85}, duolingo:{max:5,total:14.58,seat:4.71},
+  quizlet:{max:4,total:10.5,seat:4.00}, nintendo:{max:7,total:4.58,seat:2.91}
+};
+const json = (obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"content-type":"application/json;charset=utf-8"}});
+const uid = pfx => pfx+"_"+crypto.randomUUID();
+async function ensureSchema(env){
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS seat_invite_links (id TEXT PRIMARY KEY, host_seat_id TEXT NOT NULL, invite_link TEXT NOT NULL, assigned_order_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  for(const [t,c,ty] of [["host_seats","host_name","TEXT"],["host_seats","host_email","TEXT"],["host_seats","visibility","TEXT"],["host_seats","country","TEXT"],["orders","participant_email","TEXT"],["orders","participant_name","TEXT"],["orders","service_id","TEXT"],["orders","stripe_session_id","TEXT"]]){
+    try{ await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`).run(); }catch(e){}
+  }
+}
+async function upsertUser(env,email,name,role){
+  const ex=await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first();
+  if(ex) return ex.id;
+  const id=uid("user");
+  await env.DB.prepare("INSERT INTO users (id,email,name,role) VALUES (?,?,?,?)").bind(id,email,name||"",role).run();
+  return id;
+}
+async function handleApi(request,env,url){
+  // 스키마 마이그레이션은 배포 시 1회 실행 완료 (seat_invite_links, host_seats/orders 추가 컬럼)
+  let body={}; try{ body=await request.json(); }catch(e){}
+  if(url.pathname==="/api/host-seats" && request.method==="POST"){
+    const cfg=SHAREABLE[body.serviceId];
+    if(!cfg) return json({error:"공유 가능한 서비스만 등록할 수 있습니다."},400);
+    const seats=parseInt(body.seats)||0;
+    if(seats<1||seats>cfg.max) return json({error:`이 서비스는 최대 ${cfg.max}자리까지 등록할 수 있습니다.`},400);
+    if(cfg.sameHousehold && !body.sameHousehold) return json({error:"같은 거주지 가족만 참여할 수 있는 서비스입니다. 같은 거주지 확인이 필요합니다."},400);
+    if(!body.email||!String(body.email).includes("@")) return json({error:"이메일을 입력해주세요."},400);
+    const links=(body.inviteLinks||[]).map(x=>String(x||"").trim()).filter(Boolean);
+    if(links.length<seats) return json({error:`초대 링크를 자리 수(${seats}개)만큼 미리 저장해야 공개·결제가 가능합니다.`},400);
+    if(!body.terms) return json({error:"약관 준수 확인이 필요합니다."},400);
+    const hostId=await upsertUser(env,body.email,body.name,"host");
+    const seatId=uid("seat");
+    const seatPrice=Number(body.seatPrice)||cfg.seat;
+    await env.DB.prepare("INSERT INTO host_seats (id,host_id,service_id,seat_price_aud,seats_total,seats_remaining,status,host_name,host_email,visibility,country) VALUES (?,?,?,?,?,?,'open',?,?,?,?)")
+      .bind(seatId,hostId,body.serviceId,seatPrice,seats,seats,body.name||"",body.email,body.visibility||"public",body.country||"AU").run();
+    for(const link of links.slice(0,seats)){
+      await env.DB.prepare("INSERT INTO seat_invite_links (id,host_seat_id,invite_link) VALUES (?,?,?)").bind(uid("link"),seatId,link).run();
+    }
+    // 초대 링크 값은 응답에 노출하지 않음
+    return json({ok:true,hostSeatId:seatId,serviceId:body.serviceId,seatsTotal:seats,seatsRemaining:seats,status:"open",testData:!!body.testData});
+  }
+  if(url.pathname==="/api/orders" && request.method==="POST"){
+    const cfg=SHAREABLE[body.serviceId];
+    if(!cfg) return json({error:"공유 가능한 서비스만 참여할 수 있습니다."},400);
+    if(!body.email||!String(body.email).includes("@")) return json({error:"이메일을 입력해주세요."},400);
+    if(!body.terms) return json({error:"제약사항 확인이 필요합니다."},400);
+    // 금액은 서버 기준 자리 가격 사용 (클라이언트 금액 신뢰 안 함)
+    let amount=cfg.seat;
+    try{ const svc=await env.DB.prepare("SELECT name,seat_price FROM services WHERE id=?").bind(body.serviceId).first();
+      if(svc){ const n=num(svc.seat_price); if(n) amount=n; body._svcName=svc.name; } }catch(e){}
+    const participantId=await upsertUser(env,body.email,body.name,"participant");
+    const orderId=uid("order");
+    // 열린 자리 + 미사용 초대 링크 찾기
+    const seat=await env.DB.prepare("SELECT * FROM host_seats WHERE service_id=? AND status='open' AND seats_remaining>0 ORDER BY created_at ASC").bind(body.serviceId).first();
+    const hostSeatId=seat?seat.id:("demo-"+body.serviceId);
+    // TODO: Stripe 연결 후 실제 결제로 교체. env.STRIPE_SECRET_KEY가 있으면 Stripe Checkout으로 보낸다. 키는 코드/GitHub에 넣지 않고 Worker 비밀 변수로만 등록.
+    if(env.STRIPE_SECRET_KEY){
+      await env.DB.prepare("INSERT INTO orders (id,participant_id,host_seat_id,amount_aud,status,participant_email,participant_name,service_id) VALUES (?,?,?,?, 'pending',?,?,?)")
+        .bind(orderId,participantId,hostSeatId,amount,body.email,body.name||"",body.serviceId).run();
+      const origin=url.origin;
+      const form=new URLSearchParams();
+      form.set("mode","payment");
+      form.set("success_url",origin+"/?payment=success&order="+orderId);
+      form.set("cancel_url",origin+"/?payment=cancel&order="+orderId);
+      form.set("customer_email",body.email);
+      form.set("line_items[0][quantity]","1");
+      form.set("line_items[0][price_data][currency]","aud");
+      form.set("line_items[0][price_data][unit_amount]",String(Math.round(amount*100)));
+      form.set("line_items[0][price_data][product_data][name]","ShareMate "+(body._svcName||body.serviceId)+" 자리 (1개월)");
+      form.set("metadata[order_id]",orderId);
+      form.set("metadata[service_id]",body.serviceId);
+      const res=await fetch("https://api.stripe.com/v1/checkout/sessions",{method:"POST",
+        headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY,"content-type":"application/x-www-form-urlencoded"},body:form});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.url) return json({error:"Stripe 결제 페이지를 만들지 못했습니다.",detail:data&&data.error?data.error.message:res.status},502);
+      try{ await env.DB.prepare("UPDATE orders SET stripe_session_id=? WHERE id=?").bind(data.id,orderId).run(); }catch(e){}
+      return json({ok:true,mode:"stripe",orderId,checkoutUrl:data.url,amountAud:amount});
+    }
+    // 테스트 결제: 실제 카드 청구 없음
+    let inviteLink=null, remaining=null;
+    if(seat){
+      const link=await env.DB.prepare("SELECT * FROM seat_invite_links WHERE host_seat_id=? AND assigned_order_id IS NULL ORDER BY created_at ASC").bind(seat.id).first();
+      await env.DB.prepare("INSERT INTO orders (id,participant_id,host_seat_id,amount_aud,status,participant_email,participant_name,service_id) VALUES (?,?,?,?, 'paid_test',?,?,?)")
+        .bind(orderId,participantId,hostSeatId,amount,body.email,body.name||"",body.serviceId).run();
+      if(link){
+        await env.DB.prepare("UPDATE seat_invite_links SET assigned_order_id=? WHERE id=?").bind(orderId,link.id).run();
+        inviteLink=link.invite_link;
+      }
+      await env.DB.prepare("UPDATE host_seats SET seats_remaining=seats_remaining-1 WHERE id=? AND seats_remaining>0").bind(seat.id).run();
+      const after=await env.DB.prepare("SELECT seats_remaining FROM host_seats WHERE id=?").bind(seat.id).first();
+      remaining=after?after.seats_remaining:null;
+    }else{
+      await env.DB.prepare("INSERT INTO orders (id,participant_id,host_seat_id,amount_aud,status,participant_email,participant_name,service_id) VALUES (?,?,?,?, 'paid_test',?,?,?)")
+        .bind(orderId,participantId,hostSeatId,amount,body.email,body.name||"",body.serviceId).run();
+      inviteLink="https://sharemate.example/invite/test-"+body.serviceId+"-"+orderId.slice(-6);
+    }
+    return json({ok:true,mode:"test",orderId,amountAud:amount,inviteLink,seatsRemaining:remaining,
+      message:"테스트 결제 완료 · 실제 카드 청구 없음 · 초대 링크가 자동 전달됐습니다.",testData:true});
+  }
+  return json({error:"not found"},404);
+}
+
 
 export default {
   async fetch(request, env) {
+    const url=new URL(request.url);
+    if(url.pathname.startsWith('/api/')) return handleApi(request,env,url);
     let services = [];
     try {
       const r = await env.DB.prepare("SELECT id, category, name, seat_price, discount_rate FROM services").all();
@@ -52,7 +162,7 @@ export default {
     } catch (e) { services = []; }
     let seatRows = [];
     try {
-      const hr = await env.DB.prepare("SELECT service_id, seats_total, seats_remaining, status FROM host_seats WHERE status='open'").all();
+      const hr = await env.DB.prepare("SELECT service_id, seats_total, seats_remaining, status, host_name FROM host_seats WHERE status='open'").all();
       seatRows = hr.results || [];
     } catch (e) { seatRows = []; }
     const order = ["netflix","youtube","spotify","disney","google-ai","ms365","nordpass","duolingo","quizlet","nintendo"];
@@ -63,7 +173,7 @@ export default {
       const isDemo = real.length===0;
       const demoSeat = DEMO_SEATS[s.id] || {host:"주최자 모집 중",remaining:0,total:0,instant:false};
       const remaining = isDemo ? demoSeat.remaining : real.reduce((a,r)=>a+(r.seats_remaining||0),0);
-      const hostName = isDemo ? demoSeat.host : "등록된 주최자 "+real.length+"명";
+      const hostName = isDemo ? demoSeat.host : ((real[0]&&real[0].host_name)||"등록된 주최자 "+real.length+"명");
       const instant = isDemo ? demoSeat.instant : remaining>0;
       const origNum = num(d.orig), seatNum = num(s.seat_price);
       const saving = (origNum && seatNum && origNum>seatNum) ? "월 A$"+(origNum-seatNum).toFixed(2)+" · 연 A$"+((origNum-seatNum)*12).toFixed(2)+" 절약" : "원래 요금보다 저렴하게 이용";
@@ -96,9 +206,9 @@ export default {
             <p>· 비밀번호 공유 금지, 공식 초대·라이선스 전달만 허용</p>
             <p>· 자리가 작동하지 않으면 24시간 내 신고 시 환불 검토</p></div>
           ${d.official ? `<div class="row" style="margin-top:14px">
-            <a class="btn" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">참여하기</a>
+            <button class="btn" onclick="event.stopPropagation();openCheckout('${esc(s.id)}','${esc(s.name)}','${esc(s.seat_price)}','${esc(hostName)}',${remaining})">참여하기</button>
             <a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${logo} 공식 사이트 열기</a>
-          </div><p class="muted" style="font-size:12px">새 탭에서 열립니다 · 런칭 전 테스트 모델이라 실제 결제는 이뤄지지 않습니다.</p>` : ""}
+          </div><p class="muted" style="font-size:12px">참여·결제는 ShareMate 안에서 진행됩니다 · 테스트 결제에서는 실제 카드 청구가 없습니다.</p>` : ""}
         </div></article>`;
     }).join("");
 
@@ -183,7 +293,26 @@ h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--mute
 .verify{background:#0a7d42;color:#fff;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800}
 .payAmt{font-size:26px;font-weight:800;margin:2px 0}.payAmt span{font-size:13px;color:var(--muted);font-weight:500}
 .detail .btn{text-decoration:none;text-align:center}
-@media(max-width:760px){.heroArt{display:none}.hero{padding:36px 24px}.hero h1{font-size:32px}}
+.wizard{display:grid;grid-template-columns:220px 1fr;gap:0;overflow:hidden;padding:0}
+.wizSteps{background:#0d2b3e;color:#dff3ec;padding:28px 22px}
+.wizSteps h3{color:#2fd39a;margin:0 0 22px;font-size:17px}
+.wizSteps li{list-style:none;margin:14px 0;opacity:.65;font-weight:600}
+.wizSteps li.on{opacity:1;color:#fff}.wizSteps li.done{opacity:1;color:#2fd39a}
+.wizSteps ul{padding:0;margin:0}
+.wizBody{padding:28px}
+.svcPick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+.svcPick button{border:1.5px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:14px;cursor:pointer;font-weight:700;text-align:left}
+.svcPick button.on{border-color:var(--accent);background:var(--accent-soft)}
+.slotRow{display:flex;align-items:center;gap:14px;margin:14px 0}
+.slotBtn{width:44px;height:44px;border-radius:50%;border:0;background:#12b981;color:#fff;font-size:24px;cursor:pointer}
+.slotNum{font-size:26px;font-weight:800;min-width:70px;text-align:center;border:1.5px solid var(--line);border-radius:12px;padding:8px}
+.calcBox{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+.calcBox .r{display:flex;justify-content:space-between;padding:7px 0}
+.calcBox .save{background:#d9f7e3;color:#067647;border-radius:10px;padding:10px 12px;font-weight:800;margin-top:8px}
+html[data-theme="dark"] .calcBox .save{background:#173a2e;color:#2fd39a}
+.modalBg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--surface);color:var(--text);border-radius:24px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:28px}
+@media(max-width:760px){.wizard{grid-template-columns:1fr}.wizSteps{padding:18px}.heroArt{display:none}.hero{padding:36px 24px}.hero h1{font-size:32px}}
 </style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음 / 표시 가격은 예시이며 카드 청구는 이뤄지지 않습니다</div>
 <header><div class="hwrap"><div class="logo">ShareMate<small>호주 구독 공유 · 공식 방식만</small></div><button id="themeBtn" onclick="toggleTheme()">다크 모드</button></div>
@@ -213,18 +342,57 @@ h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--mute
   <div class="filters" id="filters"></div>
   <div class="grid" id="grid">${cards || '<p class="muted">서비스 데이터를 불러오지 못했습니다.</p>'}</div>
 
-  <h2 id="host">내 구독 나누기</h2>
-  <div class="card">
-    <p><b>1.</b> 주최자가 먼저 공식 사이트에서 구독을 구매합니다. ShareMate가 대신 구매하지 않습니다.</p>
-    <p><b>2.</b> 빈자리를 등록하고 초대 링크를 자리 수만큼 미리 저장합니다.</p>
-    <p><b>3.</b> 참여자 결제 즉시 링크가 자동 전달되고, 매월 정산됩니다. 주최자 수수료는 없습니다.</p>
-    <details><summary>자리 등록 폼 열기</summary>
-      <label>서비스</label><select id="hsvc">${services.map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
-      <div class="row"><div><label>요금제 총액 (A$/월)</label><input id="htotal" type="number" step="0.01" value="28.99" oninput="calcHost()"></div>
-      <div><label>나눌 자리 수</label><input id="hseats" type="number" min="1" value="2" oninput="calcHost()"></div></div>
-      <p id="hcalc"></p>
-      <button class="btn" onclick="alert('테스트 모델입니다. 자리 등록은 실제 공개되지 않습니다.')">자리 등록하기 (테스트)</button>
-    </details>
+  <h2 id="host">내 구독 나누기 — 주최자 등록</h2>
+  <p class="muted">여러 명이 공유할 수 있는 서비스만 등록할 수 있습니다. 주최자가 먼저 공식 사이트에서 구매한 뒤, ShareMate 안에서 자리 등록부터 참여자 결제·초대 링크 자동 전달까지 진행됩니다.</p>
+  <div class="card wizard" id="wizard">
+    <aside class="wizSteps"><h3>공유 구독 만들기</h3><ul id="wizStepList">
+      <li data-step="1" class="on">✓ 국가 · 서비스</li><li data-step="2">✓ 이메일</li>
+      <li data-step="3">✓ 공개범위</li><li data-step="4">→ 가격</li><li data-step="5">초대링크</li></ul>
+      <p style="opacity:.7;font-size:13px;margin-top:24px">비밀번호 공유 금지 · 공식 초대만 허용</p></aside>
+    <div class="wizBody">
+      <div class="wizPane" data-pane="1">
+        <h3 style="margin-top:0">어떤 구독을 나누시겠어요?</h3>
+        <label>국가</label><select id="wcountry"><option value="AU">Australia (호주)</option></select>
+        <div class="svcPick" id="wsvcPick"></div>
+        <p class="muted" id="wsvcInfo"></p>
+        <label id="wsameWrap" style="display:none"><input type="checkbox" id="wsame" style="width:auto"> 같은 거주지 가족만 참여하는 서비스임을 확인합니다</label>
+      </div>
+      <div class="wizPane" data-pane="2" hidden>
+        <h3 style="margin-top:0">주최자 정보</h3>
+        <label>이름</label><input id="wname" placeholder="예: 민준 K.">
+        <label>이메일</label><input id="wemail" type="email" placeholder="host@example.com">
+        <p class="muted">정산·참여 알림을 받을 이메일입니다.</p>
+      </div>
+      <div class="wizPane" data-pane="3" hidden>
+        <h3 style="margin-top:0">공개범위</h3>
+        <label><input type="radio" name="wvis" value="public" checked style="width:auto"> 전체 공개 — 누구나 참여 신청 가능</label><br>
+        <label><input type="radio" name="wvis" value="link" style="width:auto"> 링크 아는 사람만</label>
+      </div>
+      <div class="wizPane" data-pane="4" hidden>
+        <h3 style="margin-top:0" id="wpriceTitle">가격</h3>
+        <p class="muted" id="wpriceSub"></p>
+        <p><b>몇 자리를 나누시겠어요?</b></p>
+        <div class="slotRow"><button class="slotBtn" onclick="wSlots(-1)">−</button><div class="slotNum" id="wslotNum">2</div><button class="slotBtn" onclick="wSlots(1)">+</button></div>
+        <div class="row"><div><label>요금제 총액 (A$/월)</label><input id="wtotal" type="number" step="0.01" oninput="wCalc()"></div>
+        <div><label>신청자 1명 가격 (A$/월, 수수료 포함)</label><input id="wseatPrice" type="number" step="0.01" oninput="wCalc()"></div></div>
+        <div class="calcBox"><div style="font-size:12px;letter-spacing:.08em" class="muted">월 금액</div>
+          <div class="r"><span>신청자 1명이 나에게 지불</span><b id="wEach"></b></div>
+          <div class="r"><span>내가 받는 총액</span><b id="wReceive" style="color:var(--accent)"></b></div>
+          <div class="r"><span>공유 후 내 순비용</span><b id="wNet"></b></div>
+          <div class="save" id="wSave"></div></div>
+      </div>
+      <div class="wizPane" data-pane="5" hidden>
+        <h3 style="margin-top:0">초대링크 미리 저장</h3>
+        <p class="muted">자리 수만큼 초대 링크를 입력하세요. 참여자가 ShareMate 안에서 결제하면 링크 1개가 그 참여자에게만 자동 전달되고 소진됩니다. 링크는 공개되지 않습니다.</p>
+        <div id="wlinks"></div>
+        <label><input type="checkbox" id="wterms" style="width:auto"> 서비스 약관을 준수하고, 비밀번호를 공유하지 않으며 공식 초대만 전달함을 확인합니다</label>
+        <p id="wmsg"></p>
+      </div>
+      <div class="row" style="margin-top:20px">
+        <button class="btn sub" id="wBack" onclick="wGo(-1)" style="flex:none">이전</button>
+        <button class="btn" id="wNext" onclick="wGo(1)" style="flex:none;background:#12b981">계속하기</button>
+      </div>
+    </div>
   </div>
 
   <details><summary>이용 방법 · 절약 계산기</summary>
@@ -286,6 +454,24 @@ h2{margin:36px 0 8px;font-size:26px;letter-spacing:-.5px}.muted{color:var(--mute
 <section id="tab-noti" hidden><div class="card"><h2 style="margin-top:0">알림함</h2><p class="muted">아직 알림이 없습니다. 참여 신청·승인·결제·문의 답변이 여기에 쌓입니다.</p></div></section>
 <section id="tab-admin" hidden><div class="card"><h2 style="margin-top:0">관리자</h2><p class="muted">고객·문의·환불·정산 지표는 런칭 단계에서 실제 데이터와 연결됩니다. 현재는 테스트 화면입니다.</p></div></section>
 </main>
+<div id="checkoutModal" class="modalBg" hidden><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:start"><h2 style="margin:0" id="coTitle">참여하기</h2>
+  <button class="btn sub" onclick="closeCheckout()" style="flex:none">닫기</button></div>
+  <p class="muted">외부 플랫폼으로 넘어가지 않고 ShareMate 안에서 결제가 이뤄집니다.</p>
+  <div class="calcBox">
+    <div class="r"><span>서비스</span><b id="coSvc"></b></div>
+    <div class="r"><span>주최자</span><b id="coHost"></b></div>
+    <div class="r"><span>남은 자리</span><b id="coRemain"></b></div>
+    <div class="r"><span>월 금액 (수수료 포함 · 약정 없음)</span><b id="coAmt"></b></div>
+    <div class="save">혜택: 원래 요금보다 저렴 · 본인 계정 사용 · 비밀번호 공유 없음 · 해지 시 당월분만 부담</div>
+  </div>
+  <label>이름</label><input id="coName" placeholder="이름">
+  <label>이메일</label><input id="coEmail" type="email" placeholder="you@example.com">
+  <label><input type="checkbox" id="coTerms" style="width:auto"> 제약사항 확인: 주소 조건·초대 방식·24시간 신고 환불·비밀번호 공유 금지를 확인했습니다</label>
+  <p class="muted" style="font-size:13px">테스트 결제 · 실제 카드 청구 없음 (Stripe 연결 시 실제 결제 페이지로 이동합니다)</p>
+  <button class="btn" id="coPay" style="width:100%;background:#12b981" onclick="payCheckout()">결제하기</button>
+  <div id="coResult" style="margin-top:16px"></div>
+</div></div>
 <footer><div class="fwrap">ShareMate는 런칭 전 테스트 모델입니다. 실제 결제·실제 계정 공유는 이뤄지지 않으며, 표시 가격은 예시입니다. 각 서비스 이름은 설명 목적이며 해당 회사와 제휴 관계가 아닙니다. 비밀번호 공유, 주소 위장, 해외 저가권 우회 구매·재판매는 허용하지 않습니다.</div></footer>
 <script>
 const ICONS=${JSON.stringify(ICONS)};const cats=["전체","스트리밍","음악","영상·음악","AI·업무","업무","보안","학습","게임"];let curCat="전체";
@@ -311,7 +497,74 @@ document.getElementById('csave').innerHTML='월 <b>'+money(Math.max(0,a-s))+'</b
 function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('sharemate_theme',t);document.getElementById('themeBtn').textContent=t==='dark'?'라이트 모드':'다크 모드';}
 function toggleTheme(){applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');}
 applyTheme(localStorage.getItem('sharemate_theme')||'light');
-calcHost();calcSave();
+calcSave();
+
+// ---- 주최자 등록 마법사 ----
+const SHAREABLE_JS={netflix:{name:"Netflix",max:2,total:28.99,seat:9.93},youtube:{name:"YouTube Premium",max:5,total:39.99,seat:6.24,same:true},spotify:{name:"Spotify",max:5,total:27.99,seat:7.14,same:true},disney:{name:"Disney+",max:1,total:24.99,seat:7.49},"google-ai":{name:"Google AI Pro",max:5,total:32.99,seat:8.04},ms365:{name:"Microsoft 365 Family",max:5,total:18,seat:4.72},nordpass:{name:"NordPass Family",max:5,total:15,seat:3.85},duolingo:{name:"Duolingo Super",max:5,total:14.58,seat:4.71},quizlet:{name:"Quizlet Family",max:4,total:10.5,seat:4},nintendo:{name:"Nintendo Switch Online",max:7,total:4.58,seat:2.91}};
+let wStep=1,wSvc="netflix",wSlot=2;
+function wRenderSvc(){document.getElementById('wsvcPick').innerHTML=Object.entries(SHAREABLE_JS).map(([id,v])=>'<button class="'+(id===wSvc?'on':'')+'" onclick="wPick(\''+id+'\')">'+v.name+'<br><small class="muted">최대 '+v.max+'자리'+(v.same?' · 같은 거주지':'')+'</small></button>').join('');
+const v=SHAREABLE_JS[wSvc];document.getElementById('wsvcInfo').textContent=v.name+' · 요금제 총액 A$'+v.total.toFixed(2)+'/월 · 최대 '+v.max+'자리까지 공유 가능';
+document.getElementById('wsameWrap').style.display=v.same?'block':'none';
+document.getElementById('wtotal').value=v.total;document.getElementById('wseatPrice').value=v.seat;
+wSlot=Math.min(wSlot,v.max);document.getElementById('wslotNum').textContent=wSlot;wCalc();}
+function wPick(id){wSvc=id;wRenderSvc();}
+function wSlots(d){const v=SHAREABLE_JS[wSvc];wSlot=Math.max(1,Math.min(v.max,wSlot+d));document.getElementById('wslotNum').textContent=wSlot;wCalc();}
+function wCalc(){const total=parseFloat(document.getElementById('wtotal').value)||0,each=parseFloat(document.getElementById('wseatPrice').value)||0;
+const recv=each*wSlot,net=Math.max(0,total-recv);
+document.getElementById('wpriceTitle').textContent='자리 가격 · '+SHAREABLE_JS[wSvc].name;
+document.getElementById('wpriceSub').textContent='최대 '+SHAREABLE_JS[wSvc].max+'명 · 요금제 A$'+total.toFixed(2)+'/월';
+document.getElementById('wEach').textContent=money(each);document.getElementById('wReceive').textContent=money(recv);
+document.getElementById('wNet').textContent=money(net);
+document.getElementById('wSave').textContent='연간 '+money(recv*12)+' 절약합니다';}
+function wShow(){document.querySelectorAll('.wizPane').forEach(el=>el.hidden=parseInt(el.dataset.pane)!==wStep);
+document.querySelectorAll('#wizStepList li').forEach(li=>{const n=parseInt(li.dataset.step);li.className=n===wStep?'on':(n<wStep?'done':'');});
+document.getElementById('wBack').style.visibility=wStep===1?'hidden':'visible';
+document.getElementById('wNext').textContent=wStep===5?'자리 등록 완료하기':'계속하기';
+if(wStep===5){document.getElementById('wlinks').innerHTML=Array.from({length:wSlot},(_,i)=>'<label>초대 링크 '+(i+1)+'</label><input class="wlink" placeholder="https://... 초대 링크 붙여넣기">').join('');}}
+async function wGo(d){
+  if(d>0){
+    if(wStep===1&&SHAREABLE_JS[wSvc].same&&!document.getElementById('wsame').checked){alert('같은 거주지 확인이 필요합니다.');return;}
+    if(wStep===2&&!document.getElementById('wemail').value.includes('@')){alert('이메일을 입력해주세요.');return;}
+    if(wStep===5){await wSubmit();return;}
+  }
+  wStep=Math.max(1,Math.min(5,wStep+d));wShow();}
+async function wSubmit(){
+  const links=[...document.querySelectorAll('.wlink')].map(i=>i.value.trim()).filter(Boolean);
+  const msg=document.getElementById('wmsg');
+  if(links.length<wSlot){msg.textContent='초대 링크를 '+wSlot+'개 모두 입력해주세요.';return;}
+  if(!document.getElementById('wterms').checked){msg.textContent='약관 준수 확인이 필요합니다.';return;}
+  msg.textContent='등록 중...';
+  const res=await fetch('/api/host-seats',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+    serviceId:wSvc,country:document.getElementById('wcountry').value,name:document.getElementById('wname').value,
+    email:document.getElementById('wemail').value,visibility:document.querySelector('input[name=wvis]:checked').value,
+    seats:wSlot,seatPrice:parseFloat(document.getElementById('wseatPrice').value)||null,
+    sameHousehold:document.getElementById('wsame').checked,inviteLinks:links,terms:true})});
+  const data=await res.json().catch(()=>({}));
+  msg.innerHTML=res.ok?'<b>등록 완료!</b> '+SHAREABLE_JS[wSvc].name+' 자리 '+data.seatsRemaining+'개가 공개됐습니다. 참여자 결제 즉시 초대 링크가 자동 전달됩니다.':'등록 실패: '+(data.error||res.status);
+}
+wRenderSvc();wShow();
+// ---- 참여자 결제 (ShareMate 안) ----
+let coSvcId=null;
+function openCheckout(id,name,price,host,remain){coSvcId=id;
+document.getElementById('coSvc').textContent=name;document.getElementById('coHost').textContent=host;
+document.getElementById('coRemain').textContent=remain>0?remain+'개':'대기 신청';
+document.getElementById('coAmt').textContent=price+'/월';document.getElementById('coResult').innerHTML='';
+try{const t=JSON.parse(localStorage.getItem('sharemate_test')||'null');if(t){document.getElementById('coName').value=t.name||'';document.getElementById('coEmail').value=t.email||'';}}catch(e){}
+document.getElementById('checkoutModal').hidden=false;}
+function closeCheckout(){document.getElementById('checkoutModal').hidden=true;}
+async function payCheckout(){
+  const email=document.getElementById('coEmail').value.trim(),out=document.getElementById('coResult');
+  if(!email.includes('@')){out.textContent='이메일을 입력해주세요.';return;}
+  if(!document.getElementById('coTerms').checked){out.textContent='제약사항 확인이 필요합니다.';return;}
+  out.textContent='결제 진행 중...';
+  const res=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+    serviceId:coSvcId,name:document.getElementById('coName').value,email,terms:true})});
+  const data=await res.json().catch(()=>({}));
+  if(res.ok&&data.checkoutUrl){location.href=data.checkoutUrl;return;}
+  if(res.ok){out.innerHTML='<div class="calcBox"><b>결제 완료 (테스트 결제 · 실제 카드 청구 없음)</b><p>주문 '+data.orderId+' · '+money(data.amountAud)+'</p><p>초대 링크가 자동 전달됐습니다:</p><p><a href="'+data.inviteLink+'" target="_blank" rel="noopener noreferrer">'+data.inviteLink+'</a></p>'+(data.seatsRemaining!==null&&data.seatsRemaining!==undefined?'<p class="muted">남은 자리 '+data.seatsRemaining+'개</p>':'')+'</div>';}
+  else out.textContent='결제 실패: '+(data.error||res.status);
+}
+
 try{const saved=JSON.parse(localStorage.getItem('sharemate_test')||'null');
 if(saved){document.getElementById('tname').value=saved.name;document.getElementById('temail').value=saved.email;
 document.getElementById('dashmsg').textContent=saved.name+' ('+saved.email+') · 테스트 참여 중';}}catch(e){}

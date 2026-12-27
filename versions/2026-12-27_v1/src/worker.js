@@ -1,16 +1,16 @@
 // ShareMate Cloudflare Worker v1 (2026-12-27) - latest MVP screen + D1 DB
 // Deployed: https://sharemate.youngjojo062.workers.dev/
 const DETAIL = {
-  netflix:{orig:"프리미엄 A$28.99/월",seats:"추가 멤버 최대 2명",invite:"초대 링크 사전 저장 후 자동 전달",addr:"추가 멤버는 다른 거주지 가능"},
-  youtube:{orig:"가족 요금제 A$39.99/월",seats:"최대 6명",invite:"가족 그룹 이메일 초대",addr:"같은 거주지 필수 · 낯선 사람 자리 등록 차단"},
-  spotify:{orig:"Family A$27.99/월",seats:"최대 6계정",invite:"초대 링크",addr:"같은 주소 필수"},
-  disney:{orig:"프리미엄 A$24.99/월",seats:"추가 멤버 1명",invite:"공식 추가 멤버 초대",addr:"추가 멤버는 다른 거주지 가능"},
-  "google-ai":{orig:"A$32.99/월",seats:"가족 그룹 최대 6명",invite:"가족 그룹 초대",addr:"같은 국가 · 그룹 변경 12개월 제한"},
-  ms365:{orig:"Family A$18/월 (연 A$179)",seats:"최대 6명",invite:"이메일 초대",addr:"각자 Microsoft 계정 사용"},
-  nordpass:{orig:"Family 6계정 (USD 프로모션 가격)",seats:"최대 6계정",invite:"이메일 초대",addr:"각자 독립 계정"},
-  duolingo:{orig:"Super Family 연 A$174.99",seats:"최대 6명",invite:"초대 링크",addr:"친구 포함 가능"},
-  quizlet:{orig:"Family 연 US$83.99",seats:"최대 5계정",invite:"초대 링크/이메일",addr:"친구 포함 가능"},
-  nintendo:{orig:"Family 연 A$54.95",seats:"최대 8계정",invite:"가족 그룹 초대",addr:"각자 Nintendo 계정"}
+  netflix:{orig:"프리미엄 A$28.99/월",seats:"추가 멤버 최대 2명",invite:"초대 링크 사전 저장 후 자동 전달",addr:"추가 멤버는 다른 거주지 가능",domain:"netflix.com",official:"https://www.netflix.com/account"},
+  youtube:{orig:"가족 요금제 A$39.99/월",seats:"최대 6명",invite:"가족 그룹 이메일 초대",addr:"같은 거주지 필수 · 낯선 사람 자리 등록 차단",domain:"youtube.com",official:"https://www.youtube.com/premium"},
+  spotify:{orig:"Family A$27.99/월",seats:"최대 6계정",invite:"초대 링크",addr:"같은 주소 필수",domain:"spotify.com",official:"https://www.spotify.com/premium"},
+  disney:{orig:"프리미엄 A$24.99/월",seats:"추가 멤버 1명",invite:"공식 추가 멤버 초대",addr:"추가 멤버는 다른 거주지 가능",domain:"disneyplus.com",official:"https://www.disneyplus.com"},
+  "google-ai":{orig:"A$32.99/월",seats:"가족 그룹 최대 6명",invite:"가족 그룹 초대",addr:"같은 국가 · 그룹 변경 12개월 제한",domain:"gemini.google.com",official:"https://one.google.com"},
+  ms365:{orig:"Family A$18/월 (연 A$179)",seats:"최대 6명",invite:"이메일 초대",addr:"각자 Microsoft 계정 사용",domain:"microsoft.com",official:"https://www.microsoft.com/microsoft-365"},
+  nordpass:{orig:"Family 6계정 (USD 프로모션 가격)",seats:"최대 6계정",invite:"이메일 초대",addr:"각자 독립 계정",domain:"nordpass.com",official:"https://nordpass.com"},
+  duolingo:{orig:"Super Family 연 A$174.99",seats:"최대 6명",invite:"초대 링크",addr:"친구 포함 가능",domain:"duolingo.com",official:"https://www.duolingo.com"},
+  quizlet:{orig:"Family 연 US$83.99",seats:"최대 5계정",invite:"초대 링크/이메일",addr:"친구 포함 가능",domain:"quizlet.com",official:"https://quizlet.com"},
+  nintendo:{orig:"Family 연 A$54.95",seats:"최대 8계정",invite:"가족 그룹 초대",addr:"각자 Nintendo 계정",domain:"nintendo.com",official:"https://www.nintendo.com"}
 };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -25,8 +25,9 @@ export default {
     services.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
     const cards = services.map(s => {
       const d = DETAIL[s.id] || {};
+      const logo = d.domain ? `<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(s.name)} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(s.name.charAt(0))}</span></span>` : "";
       return `<article class="card svc" data-cat="${esc(s.category)}" data-name="${esc(s.name.toLowerCase())}" onclick="toggleDetail(this)">
-        <div class="cat">${esc(s.category)}</div><h3>${esc(s.name)}</h3>
+        <div class="svcHead">${logo}<div><div class="cat">${esc(s.category)}</div><h3>${esc(s.name)}</h3></div></div>
         <div class="price">${esc(s.seat_price)}<span>/월</span></div>
         <div class="off">${esc(s.discount_rate || "할인률 —")}</div>
         <div class="detail" hidden>
@@ -36,6 +37,13 @@ export default {
           <p><b>자리 수</b> ${esc(d.seats||"-")}</p>
           <p><b>초대 방식</b> ${esc(d.invite||"-")}</p>
           <p><b>주소 조건</b> ${esc(d.addr||"-")}</p>
+          ${d.official ? `<p style="margin-top:12px"><a class="btn official" href="${esc(d.official)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${logo} 공식 사이트 열기</a></p>
+          <div class="policy"><b>ShareMate 정책</b>
+          <p>· 주최자는 공식 사이트에서 먼저 구매한 뒤 빈자리를 등록합니다.</p>
+          <p>· 초대 링크를 ShareMate에 미리 저장하면 결제 즉시 자동 전달됩니다.</p>
+          <p>· 비밀번호 공유는 금지하며, 공식 초대·라이선스 전달만 허용합니다.</p>
+          ${["youtube","spotify"].includes(s.id) ? "<p>· 이 서비스는 같은 거주지 조건이 있어 낯선 사람 자리 등록을 차단합니다.</p>" : ""}
+          <p>· 해지는 약정 없이 당월분만 부담하고, 자리가 작동하지 않으면 24시간 내 신고 시 환불을 검토합니다.</p></div>` : ""}
           <button class="btn" onclick="event.stopPropagation();alert('런칭 전 테스트 모델입니다. 실제 결제는 이뤄지지 않습니다.')">참여하기 (테스트)</button>
         </div></article>`;
     }).join("");
@@ -43,34 +51,43 @@ export default {
     const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ShareMate — 호주 구독 공유</title>
 <style>
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f4f6f8;color:#14202a}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f7f5ff;color:#1d1730}
 .topbar{position:sticky;top:0;z-index:20;background:#fff3cd;color:#664d03;text-align:center;padding:10px 14px;font-size:13px;font-weight:600}
 header{background:#fff;border-bottom:1px solid #e3e8ee;padding:14px 20px}
-.logo{font-size:24px;font-weight:800;color:#0b2a3a}.logo small{display:block;font-size:12px;font-weight:500;color:#667}
+.logo{font-size:24px;font-weight:800;color:#6c3ce9}.logo small{display:block;font-size:12px;font-weight:500;color:#667}
 nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 nav button{border:1px solid #d5dde6;background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px}
-nav button.on{background:#0b2a3a;color:#fff;border-color:#0b2a3a}
+nav button.on{background:#6c3ce9;color:#fff;border-color:#6c3ce9}
 main{max-width:1080px;margin:auto;padding:20px 16px 40px}
-.card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-.hero{background:#0b2a3a;color:#fff;border-radius:20px;padding:34px 26px;margin:18px 0}
+.card{background:#fff;border-radius:20px;border:1px solid #ece5ff;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.hero{background:linear-gradient(135deg,#6c3ce9,#7c4dff 55%,#9b6bff);color:#fff;border-radius:20px;padding:34px 26px;margin:18px 0}
 .hero h1{margin:0 0 8px;font-size:34px}.hero p{opacity:.85;margin:0 0 18px}
-.btn{background:#0a9d58;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;font-size:15px}
-.btn.sub{background:#fff;color:#0b2a3a}.btn.ghost{background:#eef3f6;color:#0b2a3a}
+.btn{background:#6c3ce9;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;font-size:15px}
+.btn.sub{background:#fff;color:#6c3ce9}.btn.ghost{background:#efe9ff;color:#6c3ce9}
 input,select,textarea{width:100%;padding:11px;border:1px solid #ccd6e0;border-radius:10px;margin:6px 0 12px;font-size:15px}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .filters button{border:1px solid #d5dde6;background:#fff;border-radius:999px;padding:7px 13px;cursor:pointer}
-.filters button.on{background:#0a9d58;color:#fff;border-color:#0a9d58}
+.filters button.on{background:#7c4dff;color:#fff;border-color:#7c4dff}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
 .svc{cursor:pointer}.cat{color:#667;font-size:13px}.svc h3{margin:6px 0}
 .price{font-size:24px;font-weight:800}.price span{font-size:13px;color:#667;font-weight:500}
-.off{color:#0a7d42;font-weight:700;margin-top:2px}
+.off{display:inline-block;background:#efe9ff;color:#6c3ce9;font-weight:800;margin-top:6px;padding:3px 10px;border-radius:999px;font-size:13px}
 .detail{margin-top:12px;border-top:1px solid #e6ebf0;padding-top:10px;font-size:14px}.detail p{margin:6px 0}
-details{background:#fff;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+details{background:#fff;border-radius:20px;border:1px solid #ece5ff;padding:16px 18px;margin:14px 0;box-shadow:0 1px 4px rgba(0,0,0,.06)}
 summary{font-weight:800;cursor:pointer;font-size:17px}
 table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{border-bottom:1px solid #e6ebf0;padding:9px;text-align:left}
 footer{color:#667;font-size:13px;padding:24px 16px;max-width:1080px;margin:auto;line-height:1.6}
 h2{margin:26px 0 6px}.muted{color:#667}
+.svcHead{display:flex;gap:12px;align-items:center}
+.logoWrap{display:inline-flex;flex:none}
+.svcLogo{width:44px;height:44px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid #ece5ff;padding:4px}
+.logoFallback{width:44px;height:44px;border-radius:12px;background:#6c3ce9;color:#fff;font-weight:800;font-size:20px;align-items:center;justify-content:center}
+.btn.official{display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:#fff;color:#6c3ce9;border:2px solid #7c4dff}
+.btn.official .svcLogo{width:24px;height:24px;border-radius:6px;border:0;padding:0}
+.btn.official .logoFallback{width:24px;height:24px;border-radius:6px;font-size:13px}
+.policy{background:#f7f5ff;border:1px solid #e2d8ff;border-radius:14px;padding:12px 14px;margin:10px 0;font-size:13px}
+.policy p{margin:5px 0}
 @media(max-width:640px){.hero h1{font-size:27px}}
 </style></head><body>
 <div class="topbar">런칭 전 테스트 모델 · 실제 결제·실제 계정 공유 없음 / 표시 가격은 예시이며 카드 청구는 이뤄지지 않습니다</div>

@@ -32,7 +32,10 @@ const perPerson=(id,people)=>{const pl=PLANS[id];if(!pl)return null;const n=Math
 const aud=v=>"A$"+Number(v).toFixed(2);
 const savingOf=id=>{const pl=PLANS[id];const pp=perPerson(id,pl.maxPeople);return {pp,save:pl.solo-pp,rate:pl.solo>0?Math.round((pl.solo-pp)/pl.solo*100):0};};
 // 목록과 주문에서도 최대 인원이 아니라 지금 신청할 때의 인원으로 계산하는 상품 (2026-12-30 대현 결정)
-const NOW_PRICE=["netflix"];
+const NOW_PRICE=["netflix","google-ai","ms365","duolingo"];
+// 전체 목록에서 다른 번호를 쓰는 같은 상품. 가격과 자리가 나뉘지 않게 하나로 합친다.
+const SAME_ID={"google-ai-pro":"google-ai","microsoft-365-family":"ms365","duolingo-super":"duolingo"};
+const mainId=id=>Object.hasOwn(SAME_ID,id)?SAME_ID[id]:id;
 const nowPeople=(id,seat)=>Math.min(PLANS[id].maxPeople,(seat?seat.seats_total-seat.seats_remaining:0)+2);
 function peopleTable(id){
  const pl=PLANS[id];let rows="";
@@ -129,6 +132,7 @@ async function upsertUser(env,email,name,role){
 async function handleApi(request,env,url){
   // 스키마 마이그레이션은 배포 시 1회 실행 완료 (seat_invite_links, host_seats/orders 추가 컬럼)
   let body={}; try{ body=await request.json(); }catch(e){}
+  if(body&&typeof body.serviceId==="string") body.serviceId=mainId(body.serviceId);
   if(url.pathname==="/api/host-seats" && request.method==="POST"){
     let cfg=SHAREABLE[body.serviceId]; if(!cfg&&CAT_MAP[body.serviceId]){const cm=CAT_MAP[body.serviceId];cfg={max:Math.max(1,cm.maxSeats-1),total:cm.price||0,seat:cm.price?Math.round(feeIncl(cm.price/cm.maxSeats)*100)/100:0,sameHousehold:cm.inviteMethod==='same_household'};}
     if(!cfg) return json({error:"공유 가능한 서비스만 등록할 수 있습니다."},400);
@@ -225,9 +229,9 @@ export default {
       if(!cat) return new Response("카테고리를 찾을 수 없습니다.",{status:404,headers:{"content-type":"text/plain;charset=utf-8"}});
       const items=CATALOG.filter(r=>cat.old.includes(r[2]));
       const nowMap={};
-      for(const i of NOW_PRICE) if(items.some(r=>r[0]===i)){ let seat=null;
+      for(const [c] of items){ const i=mainId(c); if(!NOW_PRICE.includes(i)) continue; let seat=null;
         try{ seat=await env.DB.prepare("SELECT seats_total, seats_remaining FROM host_seats WHERE service_id=? AND status='open' AND seats_remaining>0 ORDER BY created_at ASC").bind(i).first(); }catch(e){}
-        nowMap[i]=nowPeople(i,seat); }
+        nowMap[c]=nowPeople(i,seat); }
       const page=`<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(cat.label)} — ShareMate</title>
 <style>:root{--bg:#0f1117;--surface:#1a1d27;--text:#eef1f6;--muted:#9aa3b2;--line:#2a2f3d;--accent:#2fd39a;--accent-soft:#123128}
 *{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text);line-height:1.55}
@@ -273,6 +277,7 @@ render();
     }
     if(url.pathname.startsWith('/service/')){
       const id=decodeURIComponent(url.pathname.slice(9));
+      if(mainId(id)!==id) return Response.redirect(url.origin+"/service/"+mainId(id),302);
       const pl=PLANS[id], d=DETAIL[id];
       if(!pl||!d){const cm=CAT_MAP[id]; if(!cm) return new Response("서비스를 찾을 수 없습니다.",{status:404,headers:{"content-type":"text/plain;charset=utf-8"}});
       const pp=cm.price?Math.round(feeIncl(cm.price/cm.maxSeats)*100)/100:null;

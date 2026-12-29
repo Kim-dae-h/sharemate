@@ -31,6 +31,9 @@ const PLANS={
 const perPerson=(id,people)=>{const pl=PLANS[id];if(!pl)return null;const n=Math.max(2,Math.min(pl.maxPeople,people||pl.maxPeople));return feeIncl(pl.total/n);};
 const aud=v=>"A$"+Number(v).toFixed(2);
 const savingOf=id=>{const pl=PLANS[id];const pp=perPerson(id,pl.maxPeople);return {pp,save:pl.solo-pp,rate:pl.solo>0?Math.round((pl.solo-pp)/pl.solo*100):0};};
+// 목록과 주문에서도 최대 인원이 아니라 지금 신청할 때의 인원으로 계산하는 상품 (2026-12-30 대현 결정)
+const NOW_PRICE=["netflix"];
+const nowPeople=(id,seat)=>Math.min(PLANS[id].maxPeople,(seat?seat.seats_total-seat.seats_remaining:0)+2);
 function peopleTable(id){
  const pl=PLANS[id];let rows="";
  for(let n=2;n<=pl.maxPeople;n++){const pp=perPerson(id,n);rows+=`<tr${n===pl.maxPeople?' style="font-weight:800"':''}><td>${n}명${n===pl.maxPeople?" (최대)":""}</td><td>${aud(pp)}/월</td><td>혼자 대비 ${aud(Math.max(0,pl.solo-pp))} 절약</td></tr>`;}
@@ -153,7 +156,7 @@ async function handleApi(request,env,url){
     if(!body.email||!String(body.email).includes("@")) return json({error:"이메일을 입력해주세요."},400);
     if(!body.terms) return json({error:"제약사항 확인이 필요합니다."},400);
     // 금액은 서버 기준 자리 가격 사용 (클라이언트 금액 신뢰 안 함)
-    let amount=PLANS[body.serviceId]?perPerson(body.serviceId,PLANS[body.serviceId].maxPeople):(cfg.seat||Number(body.amount)||0); if(!amount) return json({error:"주최자 등록 시 가격 확정 후 결제할 수 있습니다."},400);
+    let amount=PLANS[body.serviceId]?Math.round(perPerson(body.serviceId,NOW_PRICE.includes(body.serviceId)?nowPeople(body.serviceId,null):PLANS[body.serviceId].maxPeople)*100)/100:(cfg.seat||Number(body.amount)||0); if(!amount) return json({error:"주최자 등록 시 가격 확정 후 결제할 수 있습니다."},400);
     try{ const svc=await env.DB.prepare("SELECT name FROM services WHERE id=?").bind(body.serviceId).first();
       if(svc) body._svcName=svc.name; }catch(e){}
     const participantId=await upsertUser(env,body.email,body.name,"participant");
@@ -221,6 +224,10 @@ export default {
       const cat=CATEGORIES.find(c=>c.slug===slug);
       if(!cat) return new Response("카테고리를 찾을 수 없습니다.",{status:404,headers:{"content-type":"text/plain;charset=utf-8"}});
       const items=CATALOG.filter(r=>cat.old.includes(r[2]));
+      const nowMap={};
+      for(const i of NOW_PRICE) if(items.some(r=>r[0]===i)){ let seat=null;
+        try{ seat=await env.DB.prepare("SELECT seats_total, seats_remaining FROM host_seats WHERE service_id=? AND status='open' AND seats_remaining>0 ORDER BY created_at ASC").bind(i).first(); }catch(e){}
+        nowMap[i]=nowPeople(i,seat); }
       const page=`<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(cat.label)} — ShareMate</title>
 <style>:root{--bg:#0f1117;--surface:#1a1d27;--text:#eef1f6;--muted:#9aa3b2;--line:#2a2f3d;--accent:#2fd39a;--accent-soft:#123128}
 *{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text);line-height:1.55}
@@ -246,15 +253,15 @@ input{width:100%;padding:13px 16px;border:1px solid var(--line);border-radius:99
 <div class="grid" id="cgrid"></div>
 <div class="row"><button type="button" class="btn" id="cprev">이전</button><span id="cpage" class="muted"></span><button type="button" class="btn" id="cnext">다음</button></div>
 </main><script>
-var ITEMS=${JSON.stringify(items)};var LABEL=${JSON.stringify(cat.label)};var ICON=${JSON.stringify(catIcon(cat.label))};
+var ITEMS=${JSON.stringify(items)};var NOW=${JSON.stringify(nowMap)};var LABEL=${JSON.stringify(cat.label)};var ICON=${JSON.stringify(catIcon(cat.label))};
 var q='',pg=1;
 function aud(v){return 'A$'+Number(v).toFixed(2);}
 function filtered(){return ITEMS.filter(function(r){return r[1].toLowerCase().includes(q);});}
 function render(){var list=filtered();var pages=Math.max(1,Math.ceil(list.length/24));if(pg>pages)pg=pages;
 document.getElementById('cgrid').innerHTML=list.slice((pg-1)*24,pg*24).map(function(r){
-var pp=r[5]?aud(r[5]/r[3]*1.08+2.10):null;
+var pp=r[5]?aud(r[5]/(NOW[r[0]]||r[3])*1.08+2.10):null;
 var logo=r[6]?'<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain='+r[6]+'&sz=128" alt="" loading="lazy"></span>':'<span class="logoFallback" style="display:flex">'+r[1].charAt(0)+'</span>';
-return '<article class="card"><div class="svcTop">'+logo+'<span class="off">최대 '+r[3]+'명</span></div><h3>'+r[1]+'</h3><div class="cat">'+ICON+' '+LABEL+'</div><div class="price" style="font-size:'+(pp?26:16)+'px">'+(pp?pp+'<span> /월 1인당 · 최대 인원 기준 · 수수료(A$2.10+8%) 포함 · 약정 없음</span>':'주최자 등록 시 가격 확정')+'</div><p class="muted" style="font-size:13px">'+(r[5]?'요금제 총 '+aud(r[5])+'/월':'주최자가 총액을 입력하면 1인당 금액이 계산됩니다.')+'</p><a class="detailBtn" href="/service/'+r[0]+'" target="_blank" rel="noopener noreferrer">새 탭에서 자세히 보기 <span>↗</span></a></article>';
+return '<article class="card"><div class="svcTop">'+logo+'<span class="off">최대 '+r[3]+'명</span></div><h3>'+r[1]+'</h3><div class="cat">'+ICON+' '+LABEL+'</div><div class="price" style="font-size:'+(pp?26:16)+'px">'+(pp?pp+'<span> /월 1인당 · '+(NOW[r[0]]?'현재 '+NOW[r[0]]+'명':'최대 인원')+' 기준 · 수수료(A$2.10+8%) 포함 · 약정 없음</span>':'주최자 등록 시 가격 확정')+'</div><p class="muted" style="font-size:13px">'+(r[5]?'요금제 총 '+aud(r[5])+'/월':'주최자가 총액을 입력하면 1인당 금액이 계산됩니다.')+'</p><a class="detailBtn" href="/service/'+r[0]+'" target="_blank" rel="noopener noreferrer">새 탭에서 자세히 보기 <span>↗</span></a></article>';
 }).join('')||'<p class="muted">검색 결과가 없습니다.</p>';
 document.getElementById('cpage').textContent=pg+' / '+pages+' 페이지 · '+list.length.toLocaleString()+'개';}
 document.getElementById('cq').addEventListener('input',function(){q=this.value.trim().toLowerCase();pg=1;render();});
@@ -347,7 +354,7 @@ document.getElementById('coPay').addEventListener('click',async function(){
     } catch (e) { services = []; }
     let seatRows = [];
     try {
-      const hr = await env.DB.prepare("SELECT service_id, seats_total, seats_remaining, status, host_name FROM host_seats WHERE status='open'").all();
+      const hr = await env.DB.prepare("SELECT service_id, seats_total, seats_remaining, status, host_name FROM host_seats WHERE status='open' ORDER BY created_at ASC").all();
       seatRows = hr.results || [];
     } catch (e) { seatRows = []; }
     const order = ["netflix","youtube","spotify","disney","google-ai","ms365","nordpass","duolingo","quizlet","nintendo"];
@@ -360,6 +367,9 @@ document.getElementById('coPay').addEventListener('click',async function(){
       const remaining = isDemo ? demoSeat.remaining : real.reduce((a,r)=>a+(r.seats_remaining||0),0);
       const hostName = isDemo ? demoSeat.host : ((real[0]&&real[0].host_name)||"등록된 주최자 "+real.length+"명");
       const instant = isDemo ? demoSeat.instant : remaining>0;
+      const now = NOW_PRICE.includes(s.id)&&PLANS[s.id] ? nowPeople(s.id,real.find(r=>r.seats_remaining>0)) : 0;
+      const nowPp = now ? perPerson(s.id,now) : 0;
+      const cardRate = now ? Math.round((PLANS[s.id].solo-nowPp)/PLANS[s.id].solo*100) : (PLANS[s.id]?savingOf(s.id).rate:0);
       const origNum = num(d.orig), seatNum = num(s.seat_price);
       const saving = (origNum && seatNum && origNum>seatNum) ? "월 A$"+(origNum-seatNum).toFixed(2)+" · 연 A$"+((origNum-seatNum)*12).toFixed(2)+" 절약" : "원래 요금보다 저렴하게 이용";
       const logo = d.domain ? `<span class="logoWrap"><img class="svcLogo" src="https://www.google.com/s2/favicons?domain=${esc(d.domain)}&sz=128" alt="${esc(s.name)} 로고" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="logoFallback" style="display:none">${esc(s.name.charAt(0))}</span></span>` : "";
@@ -369,8 +379,8 @@ document.getElementById('coPay').addEventListener('click',async function(){
         <div class="svcTop">${logo}${heart}</div>
         <h3>${esc(s.name)}</h3>
         <div class="cat">${catIcon(s.category)} ${esc(s.category)} · 미리보기</div>
-        <div class="price">${PLANS[s.id]?aud(savingOf(s.id).pp):esc(s.seat_price)}<span> /월 · 최대 ${PLANS[s.id]?PLANS[s.id].maxPeople:"-"}명 기준 1인당</span>${PLANS[s.id]&&savingOf(s.id).rate>0?`<span class="off">혼자 대비 -${savingOf(s.id).rate}%</span>`:''}</div>
-        <div class="cat">${PLANS[s.id]?esc(PLANS[s.id].plan)+" · 총 "+aud(PLANS[s.id].total)+"/월 · 최대 "+PLANS[s.id].maxPeople+"명":""}</div>
+        <div class="price">${now?aud(nowPp):PLANS[s.id]?aud(savingOf(s.id).pp):esc(s.seat_price)}<span> /월 · ${now?`현재 ${now}`:`최대 ${PLANS[s.id]?PLANS[s.id].maxPeople:"-"}`}명 기준 1인당</span>${cardRate>0?`<span class="off">혼자 대비 -${cardRate}%</span>`:''}</div>
+        <div class="cat">${PLANS[s.id]?esc(PLANS[s.id].plan)+" · 총 "+aud(PLANS[s.id].total)+"/월 · 최대 "+PLANS[s.id].maxPeople+"명"+(now&&now<PLANS[s.id].maxPeople?" · "+PLANS[s.id].maxPeople+"명이 모이면 "+aud(savingOf(s.id).pp):""):""}</div>
         <div class="hostMeta"><span class="hostName">${esc(hostName)}</span>${isDemo?'<span class="demoTag">테스트 데이터</span>':''}${seatBadge}</div><p class="muted" style="font-size:12px">자리 가격 수수료 포함 · 주최자 수수료 없음 · 약정 없음${sharesubLine(s.id)?" · "+esc(sharesubLine(s.id)):""}</p>
         <a class="detailBtn" href="/service/${esc(s.id)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">${remaining>0?`잔여 ${remaining}자리 · 새 탭에서 자세히 보기`:'새 탭에서 자세히 보기'} <span aria-hidden="true">↗</span></a>
         <div class="detail" hidden>

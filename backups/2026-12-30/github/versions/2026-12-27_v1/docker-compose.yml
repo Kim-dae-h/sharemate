@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sharemate
+      POSTGRES_USER: sharemate
+      POSTGRES_PASSWORD: sharemate_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - sharemate_pgdata:/var/lib/postgresql/data
+volumes:
+  sharemate_pgdata:

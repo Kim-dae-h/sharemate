@@ -1007,11 +1007,11 @@ const shell=(title,body,script="",hide=false)=>`<!doctype html><html lang="ko" d
 const testTag=g=>g&&g.is_test?' <span class="off">테스트 데이터</span>':"";
 
 // 그룹의 자리 현황. names가 있으면 주최자 화면이라 참여자 이름을 보여 준다.
-function seatMap(g,slots){
+function seatMap(g,slots,clickable){
   const cells=[`<li class="on"><b>첫 구매자</b>${esc(g.host_name||"주최자")}</li>`];
   for(let i=0;i<(g.host_used||0);i++) cells.push('<li class="on"><b>이미 사용 중</b>첫 구매자 일행</li>');
   if(slots) slots.forEach((s,i)=>cells.push(!s.order_id?`<li class="free"><b>자리 ${i+1}</b>비어 있음</li>`:s.reserved_until?`<li class="hold"><b>자리 ${i+1} · 예약</b>${esc(s.participant_name)}</li>`:`<li class="on"><b>자리 ${i+1} · 배정됨</b>${esc(s.participant_name)}</li>`));
-  else { for(let i=0;i<g.taken;i++) cells.push(`<li class="on"><b>자리 ${i+1}</b>참여 중</li>`); for(let i=0;i<g.free;i++) cells.push(`<li class="free"><b>자리 ${g.taken+i+1}</b>비어 있음</li>`); }
+  else { for(let i=0;i<g.taken;i++) cells.push(`<li class="on"><b>자리 ${i+1}</b>참여 중</li>`); for(let i=0;i<g.free;i++) cells.push(clickable?`<li class="free"><button type="button" data-action="participate" style="all:unset;cursor:pointer;display:block;width:100%"><b>자리 ${g.taken+i+1}</b>비어 있음 · 눌러서 참여하기</button></li>`:`<li class="free"><b>자리 ${g.taken+i+1}</b>비어 있음</li>`); }
   return `<ul class="seats">${cells.join("")}</ul>`;
 }
 function soloCard(rule){
@@ -1024,8 +1024,8 @@ function hostCard(id,best,waiting){
   if(rule&&rule.shareRule==="none") return "";
   if(!isPublicRule(rule)) return `<div class="card"><h2>참여 방법</h2><p><b>${esc(ruleLabel(id))}</b></p><p class="muted">${rule?esc(rule.note):"공식 약관에서 공유 조건을 아직 확인하지 못했습니다."} 그래서 모르는 사람끼리는 연결하지 않고, 첫 구매자가 직접 보낸 초대 주소로만 참여할 수 있습니다.</p></div>`;
   const d=DETAIL[id], buy=`<p class="muted">주최자는 공식 사이트에서 먼저 구매한 구독의 빈자리를 등록합니다.${d?` <a href="${esc(d.official)}" target="_blank" rel="noopener noreferrer">공식 사이트 열기 ↗</a>`:""}</p></div>`;
-  if(!best) return `<div class="card"><h2>주최자 정보</h2><p><b>주최자 모집 중</b> · 남은 자리 <b>0개</b> · <span class="off">대기 등록 (Waiting List)</span> 현재 대기 ${waiting}명</p><p class="muted">대기 등록하면 새 자리가 날 때 자격이 맞는 순서대로 자동 배정합니다.</p>${buy}`;
-  return `<div class="card"><h2>주최자 정보</h2><p><b>${esc(best.g.host_name||"등록된 주최자")}</b>${testTag(best.g)} · ${esc(planLabel(best.g))} · 남은 자리 <b>${best.g.free}개</b> · <span class="off">⚡ 즉시 이용 (Immediate Access)</span> 결제 즉시 초대 링크를 받아 바로 사용</p>${seatMap(best.g)}${buy}`;
+  if(!best) return `<div class="card"><h2>주최자 정보</h2><p><b>주최자 모집 중</b> · 남은 자리 <b>0개</b> · <span class="off">대기 등록 (Waiting List)</span> 현재 대기 ${waiting}명</p><p class="muted">대기 등록하면 새 자리가 날 때 자격이 맞는 순서대로 자동 배정합니다.</p><p><button type="button" class="btn" data-action="participate">대기 등록하기</button></p>${buy}`;
+  return `<div class="card"><h2>주최자 정보</h2><p><b>${esc(best.g.host_name||"등록된 주최자")}</b>${testTag(best.g)} · ${esc(planLabel(best.g))} · 남은 자리 <b>${best.g.free}개</b> · <span class="off">⚡ 즉시 이용 (Immediate Access)</span> 결제 즉시 초대 링크를 받아 바로 사용</p>${seatMap(best.g,null,true)}<p><button type="button" class="btn" data-action="participate">이 주최자 자리 참여하기</button></p>${buy}`;
 }
 // 자격 확인 -> 자리 찾기 -> 신청
 function joinBox(id,code){
@@ -1038,7 +1038,7 @@ function joinBox(id,code){
 <div id="found" aria-live="polite"></div>
 <div id="apply" hidden><h2>2. 신청</h2><label>이름<input id="nm" autocomplete="name" maxlength="40"></label><label>이메일<input id="em" type="email" autocomplete="email" maxlength="120"></label>
 <label class="chk"><input type="checkbox" id="tm"><span>본인 계정으로만 쓰고 비밀번호를 공유하지 않습니다. 답한 내용은 사실이며, 초대를 위해 이름${mail?"과 이메일이":"이"} 첫 구매자에게 전달되는 데 동의합니다.</span></label>
-<button type="button" class="btn" id="go"></button><p class="muted" style="font-size:13px">테스트 결제라 실제 카드 청구는 없습니다.</p></div><p id="err" role="alert"></p></div>${soloCard(rule)}`;
+<button type="button" class="btn" id="go" data-action="pay">자격 확인 후 신청할 수 있습니다</button><p class="muted" style="font-size:13px">테스트 결제라 실제 카드 청구는 없습니다.</p></div><p id="err" role="alert"></p></div>${soloCard(rule)}`;
   const js=`var REQ=${JSON.stringify(priv?{joinCode:code}:{serviceId:id})},NAME=${JSON.stringify(nameOf(id))},M=null,seq=0;
 function $(i){return document.getElementById(i);}function au(v){return 'A$'+Number(v).toFixed(2);}
 function el(t,x,c){var e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e;}
@@ -1060,7 +1060,8 @@ else{b.append(el('b','조건이 맞습니다. 지금은 빈자리가 없습니�
 b.append(el('p',(d.price?'자리 가격은 '+au(d.price)+'/월(수수료 포함)입니다.':'자리 가격은 주최자가 등록할 때 정해집니다.')+' 배정 전에는 결제하지 않습니다.'));show(b,d);$('go').textContent='대기 등록하기 (무료)';}
 M={me:me,quoted:d.amount,wait:!d.found};$('apply').hidden=false;}
 document.querySelectorAll('[data-q]').forEach(function(s){s.addEventListener('change',find);});
-$('go').addEventListener('click',async function(){if(!M)return;var err=$('err');err.textContent='';if(!$('tm').checked){err.textContent='확인란에 체크해 주세요.';return;}
+document.querySelectorAll('[data-action="participate"]').forEach(function(b){b.addEventListener('click',function(){var j=$('join');if(j)j.scrollIntoView({behavior:'smooth',block:'start'});var f=document.querySelector('[data-q]:not([value])')||document.querySelector('[data-q]')||$('nm');setTimeout(function(){if(f)f.focus();},350);});});
+$('go').addEventListener('click',async function(){var err=$('err');err.textContent='';if(!M){err.textContent='먼저 자격 확인 질문에 답해 주세요.';return;}if(!$('nm').value.trim()){err.textContent='이름을 입력해주세요.';$('nm').focus();return;}if(!$('em').value.includes('@')){err.textContent='이메일을 입력해주세요.';$('em').focus();return;}if(!$('tm').checked){err.textContent='확인란에 체크해 주세요.';return;}
 this.disabled=true;var d;try{d=await post('/api/orders',Object.assign({name:$('nm').value,email:$('em').value,terms:true},M,REQ));}catch(e){d={error:'연결이 끊겼습니다. 다시 시도해 주세요.'};}this.disabled=false;
 if(d.http&&d.myUrl){try{var l=JSON.parse(localStorage.getItem('sharemate_my')||'[]');l.unshift({t:'my',u:d.myUrl,n:NAME});localStorage.setItem('sharemate_my',JSON.stringify(l.slice(0,30)));}catch(e){}location.href=d.checkoutUrl||d.myUrl;return;}
 if(d.changed)await find();err.textContent=d.error||'신청하지 못했습니다. 다시 시도해 주세요.';});
@@ -1071,7 +1072,7 @@ find();`;
 async function joinPage(env,code){
   const g=await groupBy(env,"join_code",code); if(!g) return htmlRes(shell("초대 주소","<h1>초대 주소를 찾을 수 없습니다</h1><p>첫 구매자에게 주소를 다시 확인해 주세요.</p>"),404);
   const box=joinBox(g.service_id,code), name=nameOf(g.service_id);
-  return htmlRes(shell(name+" 초대",`<h1>${esc(name)} 초대</h1><p>${esc(g.host_name)}님이 함께 쓸 자리를 만들었습니다.${testTag(g)}</p><div class="card"><h2>자리 현황</h2><p>${esc(planLabel(g))} · ${g.status==="open"?`남은 자리 <b>${g.free}개</b>`:"<b>모집을 마쳤습니다</b>"}</p>${seatMap(g)}<p class="muted">참여 조건: ${esc(ruleLabel(g.service_id))}</p></div>${g.status==="open"?box.html:""}`,g.status==="open"?box.js:"",true));
+  return htmlRes(shell(name+" 초대",`<h1>${esc(name)} 초대</h1><p>${esc(g.host_name)}님이 함께 쓸 자리를 만들었습니다.${testTag(g)}</p><div class="card"><h2>자리 현황</h2><p>${esc(planLabel(g))} · ${g.status==="open"?`남은 자리 <b>${g.free}개</b>`:"<b>모집을 마쳤습니다</b>"}</p>${seatMap(g,null,true)}<p class="muted">참여 조건: ${esc(ruleLabel(g.service_id))}</p></div>${g.status==="open"?box.html:""}`,g.status==="open"?box.js:"",true));
 }
 const fmtTime=iso=>new Date(iso).toLocaleString("ko-KR",{timeZone:"Australia/Adelaide",month:"long",day:"numeric",hour:"numeric",minute:"2-digit"})+" (애들레이드)";
 const ACT_JS=(api,key)=>`document.addEventListener('click',async function(e){var b=e.target.closest('[data-act]');if(!b)return;b.disabled=true;var m=document.getElementById('msg');var r=await fetch('${api}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:${JSON.stringify(key)},action:b.dataset.act,orderId:b.dataset.order})}).catch(function(){return null;});if(r&&r.ok){location.reload();return;}var d=r?await r.json().catch(function(){return{};}):{};m.textContent=d.error||'다시 시도해 주세요.';b.disabled=false;});

@@ -178,7 +178,7 @@ export default{
     if(env.STRIPE_SECRET_KEY){
      const origin=u.origin;
      const form=new URLSearchParams();
-     form.set("mode","payment");form.set("managed_payments[enabled]","false");form.set("allowed_payment_method_types[0]","card");form.set("success_url",origin+"/my/"+key+"?session_id={CHECKOUT_SESSION_ID}");form.set("cancel_url",origin+"/service/"+s.id);
+     form.set("mode","payment");form.set("managed_payments[enabled]","false");form.set("allowed_payment_method_types[0]","card");form.set("wallet_options[link][display]","never");form.set("success_url",origin+"/my/"+key+"?session_id={CHECKOUT_SESSION_ID}");form.set("cancel_url",origin+"/service/"+s.id);
      form.set("customer_email",email);form.set("metadata[access_key]",key);form.set("metadata[service_id]",s.id);
      form.set("line_items[0][quantity]","1");form.set("line_items[0][price_data][currency]","aud");
      form.set("line_items[0][price_data][unit_amount]",String(Math.round(s.price*100)));

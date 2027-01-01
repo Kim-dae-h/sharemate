@@ -109,7 +109,7 @@ async function detail(env,id){
   <label>이름<input name="name" required placeholder="이름"></label>
   <label>이메일<input name="email" type="email" required placeholder="you@example.com"></label>
   <label style="font-weight:400"><input type="checkbox" name="agree" style="width:auto" required> 막힐 수 있다는 안내와 일할 계산 환불 조건을 확인했습니다</label>
-  <p><button type="submit" class="btn" data-action="pay" style="width:100%">${aud(s.price)} 결제하기 (Stripe 테스트 · 실제 청구 없음)</button></p>
+  <p><button type="submit" class="btn" data-action="pay" style="width:100%">${aud(s.price)} 결제하기 (Google Pay·카드 · Stripe 테스트 · 실제 청구 없음)</button></p>
   <p id="msg" class="mut"></p>
  </form>`:`
  <h2>지금은 자리가 없습니다</h2>
@@ -178,7 +178,7 @@ export default{
     if(env.STRIPE_SECRET_KEY){
      const origin=u.origin;
      const form=new URLSearchParams();
-     form.set("mode","payment");form.set("managed_payments[enabled]","false");form.set("success_url",origin+"/my/"+key+"?session_id={CHECKOUT_SESSION_ID}");form.set("cancel_url",origin+"/service/"+s.id);
+     form.set("mode","payment");form.set("managed_payments[enabled]","false");form.set("allowed_payment_method_types[0]","card");form.set("success_url",origin+"/my/"+key+"?session_id={CHECKOUT_SESSION_ID}");form.set("cancel_url",origin+"/service/"+s.id);
      form.set("customer_email",email);form.set("metadata[access_key]",key);form.set("metadata[service_id]",s.id);
      form.set("line_items[0][quantity]","1");form.set("line_items[0][price_data][currency]","aud");
      form.set("line_items[0][price_data][unit_amount]",String(Math.round(s.price*100)));

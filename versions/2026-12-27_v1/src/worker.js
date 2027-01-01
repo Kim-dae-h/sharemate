@@ -109,7 +109,7 @@ async function detail(env,id){
   <label>이름<input name="name" required placeholder="이름"></label>
   <label>이메일<input name="email" type="email" required placeholder="you@example.com"></label>
   <label style="font-weight:400"><input type="checkbox" name="agree" style="width:auto" required> 막힐 수 있다는 안내와 일할 계산 환불 조건을 확인했습니다</label>
-  <p><button type="submit" class="btn" data-action="pay" style="width:100%">${aud(s.price)} 결제하기 (테스트 · 실제 청구 없음)</button></p>
+  <p><button type="submit" class="btn" data-action="pay" style="width:100%">${aud(s.price)} 결제하기 (Stripe 테스트 · 실제 청구 없음)</button></p>
   <p id="msg" class="mut"></p>
  </form>`:`
  <h2>지금은 자리가 없습니다</h2>
@@ -123,13 +123,20 @@ async function detail(env,id){
   const r=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:sid,name:f.get('name'),email:f.get('email')})});
   const d=await r.json();if(!r.ok){msg.textContent=d.error||'실패했습니다';return;}
   if(d.status==='waiting'){msg.textContent='자리가 마감됐습니다. 현재 대기 '+d.waiting+'명';return;}
-  location.href='/my/'+d.accessKey;});
+  if(d.checkoutUrl){location.href=d.checkoutUrl;return;} location.href='/my/'+d.accessKey;});
  </script>`));
 }
-async function myPage(env,key){
+async function myPage(env,key,reqUrl){
  await ensure(env);
- const o=await env.DB.prepare("SELECT * FROM pickle_orders WHERE access_key=?").bind(key).first();
+ let o=await env.DB.prepare("SELECT * FROM pickle_orders WHERE access_key=?").bind(key).first();
  if(!o)return html(layout("없음","<h1>주문을 찾을 수 없습니다</h1>"),404);
+ const sid=reqUrl&&reqUrl.searchParams.get("session_id");
+ if(sid&&env.STRIPE_SECRET_KEY&&o.status!=="confirmed"){
+  try{const sr=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sid),{headers:{authorization:"Bearer "+env.STRIPE_SECRET_KEY}});
+   const sd=await sr.json();
+   if(sd&&sd.payment_status==="paid"&&sd.metadata&&sd.metadata.access_key===key){await env.DB.prepare("UPDATE pickle_orders SET status='confirmed' WHERE id=?").bind(o.id).run();o={...o,status:"confirmed"};}
+  }catch(e){}
+ }
  const s=byId(o.service_id);
  const days=Math.max(0,Math.floor((Date.now()-new Date(o.created_at.replace(" ","T")+"Z").getTime())/86400000));
  const refund=Math.round(o.amount*Math.max(0,30-days)/30*100)/100;
@@ -157,7 +164,7 @@ export default{
   try{
    if(p==="/")return home(env);
    if(p.startsWith("/service/"))return detail(env,decodeURIComponent(p.slice(9)));
-   if(p.startsWith("/my/"))return myPage(env,decodeURIComponent(p.slice(4)));
+   if(p.startsWith("/my/"))return myPage(env,decodeURIComponent(p.slice(4)),u);
    if(p==="/api/orders"&&req.method==="POST"){
     await ensure(env);const b=await req.json();const s=byId(b.serviceId);
     if(!s)return json({error:"없는 서비스입니다"},404);
@@ -167,8 +174,22 @@ export default{
     if(dup)return json({status:"paid_test",accessKey:dup.access_key,amount:s.price,duplicate:true});
     const c=(await counts(env))[s.id];
     if(c.remaining<=0)return json({status:"waiting",waiting:c.wait});
-    const key=uid("my");
-    await env.DB.prepare("INSERT INTO pickle_orders (id,service_id,name,email,amount,status,access_key) VALUES (?,?,?,?,?,'paid_test',?)").bind(uid("ord"),s.id,name,email,s.price,key).run();
+    const key=uid("my");const oid=uid("ord");
+    if(env.STRIPE_SECRET_KEY){
+     const origin=u.origin;
+     const form=new URLSearchParams();
+     form.set("mode","payment");form.set("managed_payments[enabled]","false");form.set("success_url",origin+"/my/"+key+"?session_id={CHECKOUT_SESSION_ID}");form.set("cancel_url",origin+"/service/"+s.id);
+     form.set("customer_email",email);form.set("metadata[access_key]",key);form.set("metadata[service_id]",s.id);
+     form.set("line_items[0][quantity]","1");form.set("line_items[0][price_data][currency]","aud");
+     form.set("line_items[0][price_data][unit_amount]",String(Math.round(s.price*100)));
+     form.set("line_items[0][price_data][product_data][name]","ShareMate "+s.name+" 월 자리");
+     const sr=await fetch("https://api.stripe.com/v1/checkout/sessions",{method:"POST",headers:{authorization:"Bearer "+env.STRIPE_SECRET_KEY,"content-type":"application/x-www-form-urlencoded"},body:form});
+     const sd=await sr.json();
+     if(!sr.ok||!sd.url)return json({error:"Stripe 결제창을 열 수 없습니다",detail:sd&&sd.error&&sd.error.message},502);
+     await env.DB.prepare("INSERT INTO pickle_orders (id,service_id,name,email,amount,status,access_key) VALUES (?,?,?,?,?,'pending',?)").bind(oid,s.id,name,email,s.price,key).run();
+     return json({status:"checkout",checkoutUrl:sd.url,accessKey:key,amount:s.price});
+    }
+    await env.DB.prepare("INSERT INTO pickle_orders (id,service_id,name,email,amount,status,access_key) VALUES (?,?,?,?,?,'paid_test',?)").bind(oid,s.id,name,email,s.price,key).run();
     return json({status:"paid_test",accessKey:key,amount:s.price});
    }
    if(p==="/api/problem"&&req.method==="POST"){
